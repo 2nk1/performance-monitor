@@ -1,46 +1,52 @@
-# Performance Monitor
+# Performance Monitor – Hinweise für Agents
 
-Scouting-Tool zur Leistungs- und Wachstumsentwicklung von Spielern.
-Statische React-SPA mit Supabase als Backend. Das Projekt nutzt **kein** Next.js.
+Scouting-Tool für die Entwicklung von Spielern: Leistungstests, Vergleiche und Wachstumsanalyse.
 
 ## Stack
 
-- Vite 7, React 19, TypeScript 5, React Router 7 (`createBrowserRouter` in `src/App.tsx`)
-- TanStack Query für Datenzugriff, Supabase (Auth + Postgres)
-- Tailwind CSS 4, Recharts 3 für Diagramme
-- Vitest 4, ESLint 9, Prettier 3
-- Deployment über GitHub Pages (`.github/workflows/deploy-pages.yml`), Basis-Pfad `/performance-monitor/`
-
-## Befehle
-
-- `npm run dev` – Entwicklungsserver
-- `npm test`, `npm run lint`, `npx tsc -b`, `npm run format`, `npm run build` – vor jedem PR ausführen
-- `npm run format:write` – formatieren; nur geänderte Dateien, nicht ungefragt das ganze Repo
-- `npm run supabase:types` – Typen aus der lokalen Supabase-Instanz generieren (`--local`)
+- **Kein Next.js.** Das ist eine statische React-SPA mit Vite 7, React 19, React Router 7 und TanStack Query 5.
+- **Backend:** Supabase (`@supabase/supabase-js`). Der Client liegt in `src/lib/supabase/client.ts`, die generierten Typen in `src/lib/supabase/database.types.ts`.
+- **UI:** Tailwind CSS 4 und Recharts 3 für alle Diagramme.
+- **Tests:** Vitest 4.
+- **Deployment:** GitHub Pages über `.github/workflows/deploy-pages.yml`.
 
 ## Struktur
 
-- `src/pages` – eine Datei pro Route (`*-page.tsx`), `src/components` – wiederverwendbare Komponenten
-- `src/lib/data.ts` – Abfragen, `src/lib/mutations.ts` – Schreibzugriffe, `src/lib/types.ts` – Typen
-- `src/lib/growth` – Wachstumsauswertung: KiGGS-Perzentilen (`percentiles.ts`, Tabelle in `reference/`),
-  Khamis-Roche, Mirwald/Sherar, Wachstumsrate
-- `src/lib/supabase/database.types.ts` – generierte Typen, nicht von Hand ändern
-- `supabase/migrations` – SQL-Migrationen (Format `YYYYMMDDHHMMSS_name.sql`)
-- Import-Alias `@/` zeigt auf `src/`
+- `src/pages/`: Seiten (Routen)
+- `src/components/`: UI-Komponenten und Diagramme
+- `src/lib/`: Logik ohne UI (Berechnungen, Datenzugriff, Formulare), Tests liegen daneben als `*.test.ts`
+- `src/lib/growth/`: Wachstumsanalyse, darin unter anderem:
+  - KiGGS-Perzentilen (`percentiles.ts`, Daten in `reference/kiggs-height.ts`)
+  - Khamis-Roche
+  - Mirwald/Sherar
+  - Wachstumsrate und PHV
+  - Verläufe
+- `supabase/migrations/`: SQL-Migrationen, benannt als `YYYYMMDDHHMMSS_beschreibung.sql`
+- Imports über den Alias `@/` (zeigt auf `src/`)
+
+## Befehle
+
+```bash
+npm run dev            # Entwicklungsserver
+npm test               # Vitest
+npm run lint           # ESLint
+npm run format         # Prettier-Check
+npm run format:write   # Prettier anwenden
+npm run build          # Produktions-Build
+npm run supabase:types # DB-Typen aus lokalem Supabase neu erzeugen
+```
+
+Vor einem PR müssen `npm test`, `npm run lint` und `npx tsc -b` fehlerfrei laufen. Geänderte Dateien müssen Prettier-konform sein.
 
 ## Konventionen
 
-- UI-Texte, Code-Kommentare, Commit-Messages und PR-Beschreibungen auf Deutsch.
-- Fachlogik gehört nach `src/lib/`, Komponenten bleiben möglichst frei davon.
-- Tests liegen neben dem Code (`*.test.ts`) und decken vor allem die Logik in `src/lib/` ab.
-- Wachstumsreferenz ist ausschließlich KiGGS (RKI). Keine anderen Referenzen (CDC, WHO) einmischen.
-- Secrets nur in `.env.local` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`), nie committen.
+- **Sprache:** UI-Texte, Code-Kommentare und Commit-Nachrichten auf Deutsch. Bezeichner im Code auf Englisch.
+- **Logik vom UI trennen:** Berechnungen gehören nach `src/lib/` und brauchen Tests. Komponenten bleiben schlank.
+- **DB-Typen:** Aus `database.types.ts` ableiten, siehe `src/lib/types.ts`. Bei Schemaänderungen eine Migration anlegen und die Typen neu erzeugen.
 
-## Datenbankänderungen
+## Wachstumsreferenz (KiGGS)
 
-Die App wird per GitHub Pages ausgeliefert, die Datenbank separat. Beide ändern sich nie gleichzeitig. Deshalb bei Spalten und Tabellen in zwei Schritten arbeiten (expand/contract):
-
-1. Neue Spalte anlegen und Daten übernehmen, App-Version ausrollen.
-2. Erst danach die alte Spalte in einer eigenen Migration entfernen.
-
-Nie Spalten entfernen, die die live App noch liest. Nach dem Merge den Deploy-Workflow abwarten, bevor der zweite Schritt folgt. Zwei Merges kurz hintereinander können sich im Deploy überholen: dann den Workflow manuell neu starten.
+- **Datenbasis:** Die KiGGS-Tabelle (P3, P50, P97) reicht von 0 bis 18 Jahren. Zwischen den Tabellenwerten wird monoton kubisch interpoliert (PCHIP).
+- **Fortschreibung:** Von 18 bis 21 Jahren (`REFERENCE_MAX_AGE`) wird jede Perzentile mit ihrer Steigung bei 18 fortgeschrieben, und das Wachstum läuft exponentiell aus (`EXTENSION_TAU`).
+- **Darstellung:** Fortgeschriebene Werte sind keine Messdaten. Diagramme zeigen sie heller und kennzeichnen sie (`isExtrapolatedReference`).
+- **Keine fremden Kurven:** Keine CDC- oder WHO-Daten mit KiGGS mischen.

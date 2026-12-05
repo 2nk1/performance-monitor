@@ -17,7 +17,8 @@ import type {
   TrajectoryModel,
 } from "@/lib/growth/analysis";
 import type { CurveKey } from "@/lib/growth/curve-visibility";
-import { referenceCurve } from "@/lib/growth/percentiles";
+import { isExtrapolatedReference, referenceCurve } from "@/lib/growth/percentiles";
+import { KIGGS_MAX_AGE } from "@/lib/growth/reference/kiggs-height";
 import { timingLabels } from "@/lib/growth/timing";
 import type { MirwaldCurve } from "@/lib/growth/trajectory";
 import type { GrowthSex } from "@/lib/types";
@@ -167,6 +168,9 @@ export function GrowthChart({
     /** KiGGS-Referenz: Bereich P3 bis P97 und Median. */
     band?: [number, number];
     median?: number;
+    /** Fortgeschriebene Referenz nach 18 Jahren (keine KiGGS-Messdaten). */
+    bandExt?: [number, number];
+    medianExt?: number;
     /** Verläufe und ihre Bänder je Kachel, Schlüssel `c<Nr>l<Nr>` bzw. `c<Nr>b`. */
     [curveKey: string]: number | [number, number] | null | undefined;
   };
@@ -193,9 +197,25 @@ export function GrowthChart({
     });
   });
 
-  reference.forEach((point) =>
-    data.push({ age: point.age, band: [point.p3, point.p97], median: point.p50 }),
-  );
+  // Bis 18 gemessene KiGGS-Werte, danach fortgeschrieben. Der Punkt bei 18
+  // gehört zu beiden Abschnitten, damit das Band ohne Lücke weiterläuft.
+  reference.forEach((point) => {
+    const row: Row = { age: point.age };
+    const band: [number, number] = [point.p3, point.p97];
+
+    if (point.age <= KIGGS_MAX_AGE) {
+      row.band = band;
+      row.median = point.p50;
+    }
+
+    if (point.age >= KIGGS_MAX_AGE) {
+      row.bandExt = band;
+      row.medianExt = point.p50;
+    }
+
+    data.push(row);
+  });
+  const hasExtrapolatedReference = reference.some((point) => isExtrapolatedReference(point.age));
   data.sort((a, b) => a.age - b.age);
   const hasKrHistory = points.some((point) => point.khamisRoche !== null);
   const hasTypeBand = curveSets.some((set) => set.band?.kind === "types");
@@ -212,6 +232,15 @@ export function GrowthChart({
           />
           KiGGS P3 bis P97
         </span>
+        {hasExtrapolatedReference ? (
+          <span className="flex items-center gap-2">
+            <span
+              className="inline-block h-3 w-5 rounded-sm"
+              style={{ background: "var(--color-foreground)", opacity: 0.05 }}
+            />
+            KiGGS ab 18 fortgeschrieben
+          </span>
+        ) : null}
         {hasKrHistory ? (
           <LegendItem
             color={predictionColors["khamis-roche"]}
@@ -298,6 +327,30 @@ export function GrowthChart({
           dataKey="median"
           stroke="var(--color-foreground)"
           strokeOpacity={0.3}
+          strokeWidth={1}
+          strokeDasharray="2 3"
+          dot={false}
+          activeDot={false}
+          connectNulls
+          tooltipType="none"
+          isAnimationActive={false}
+        />
+        <Area
+          type="monotone"
+          dataKey="bandExt"
+          stroke="none"
+          fill="var(--color-foreground)"
+          fillOpacity={0.035}
+          connectNulls
+          tooltipType="none"
+          activeDot={false}
+          isAnimationActive={false}
+        />
+        <Line
+          type="monotone"
+          dataKey="medianExt"
+          stroke="var(--color-foreground)"
+          strokeOpacity={0.18}
           strokeWidth={1}
           strokeDasharray="2 3"
           dot={false}
