@@ -82,16 +82,49 @@ function interpolate({ xs, ys, tangents }: Column, x: number): number {
   );
 }
 
-/** Referenzwerte (P3, P50, P97) für ein Alter; `null` außerhalb von 0 bis 18 Jahren. */
+/**
+ * Bis zu diesem Alter wird die KiGGS-Referenz über 18 Jahre hinaus
+ * fortgeschrieben. Danach ist das Längenwachstum praktisch abgeschlossen.
+ */
+export const REFERENCE_MAX_AGE = 21;
+
+/** Zeitkonstante (Jahre), mit der das Restwachstum nach 18 Jahren ausläuft. */
+const EXTENSION_TAU = 1;
+
+/**
+ * Fortschreibung einer Perzentilkurve nach 18 Jahren: Die Kurve startet mit
+ * ihrer Steigung am Tabellenende und flacht exponentiell auf null ab. Der
+ * Übergang bei 18 ist dadurch knickfrei, und der gesamte Zuwachs beträgt
+ * höchstens Steigung × τ (Jungen am Median ca. 0,5 cm, Mädchen ca. 0,4 cm).
+ * Das ist keine gemessene Referenz, sondern eine Extrapolation der KiGGS-Daten.
+ */
+function extend({ ys, tangents }: Column, age: number): number {
+  const slope = Math.max(0, tangents[tangents.length - 1]);
+  const t = age - KIGGS_MAX_AGE;
+
+  return ys[ys.length - 1] + slope * EXTENSION_TAU * (1 - Math.exp(-t / EXTENSION_TAU));
+}
+
+/** `true`, wenn der Referenzwert für dieses Alter fortgeschrieben (nicht gemessen) ist. */
+export function isExtrapolatedReference(age: number): boolean {
+  return age > KIGGS_MAX_AGE && age <= REFERENCE_MAX_AGE;
+}
+
+/**
+ * Referenzwerte (P3, P50, P97) für ein Alter; `null` außerhalb von 0 bis 21
+ * Jahren. Werte über 18 Jahren sind fortgeschrieben (siehe `extend`).
+ */
 export function referenceAt(sex: GrowthSex, age: number): ReferencePoint | null {
-  if (!Number.isFinite(age) || age < 0 || age > KIGGS_MAX_AGE) {
+  if (!Number.isFinite(age) || age < 0 || age > REFERENCE_MAX_AGE) {
     return null;
   }
 
+  const value = age > KIGGS_MAX_AGE ? extend : interpolate;
+
   return {
-    p3: interpolate(column(sex, 1), age),
-    p50: interpolate(column(sex, 2), age),
-    p97: interpolate(column(sex, 3), age),
+    p3: value(column(sex, 1), age),
+    p50: value(column(sex, 2), age),
+    p97: value(column(sex, 3), age),
   };
 }
 
@@ -139,7 +172,7 @@ export function formatPercentile(percentile: number): string {
   return String(Math.round(percentile));
 }
 
-/** Referenzkurven (P3, P50, P97) in gleichmäßigen Altersschritten, auf 0 bis 18 Jahre begrenzt. */
+/** Referenzkurven (P3, P50, P97) in gleichmäßigen Altersschritten, auf 0 bis 21 Jahre begrenzt. */
 export function referenceCurve(
   sex: GrowthSex,
   fromAge: number,
@@ -148,7 +181,7 @@ export function referenceCurve(
 ): ({ age: number } & ReferencePoint)[] {
   const result: ({ age: number } & ReferencePoint)[] = [];
   const start = Math.max(0, fromAge);
-  const end = Math.min(KIGGS_MAX_AGE, toAge);
+  const end = Math.min(REFERENCE_MAX_AGE, toAge);
 
   for (let age = Math.ceil(start / step) * step; age <= end + 1e-9; age += step) {
     const reference = referenceAt(sex, age);
