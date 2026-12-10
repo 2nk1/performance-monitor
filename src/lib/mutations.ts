@@ -4,6 +4,7 @@ import type {
   GrowthProfileFormValues,
   PerformanceTestFormValues,
 } from "@/lib/forms";
+import type { QuickEntryPlan } from "@/lib/quick-entry";
 
 /**
  * Mit Geburtsdatum leitet die Datenbank den Jahrgang daraus ab, ohne Datum zählt
@@ -77,6 +78,7 @@ export async function createPerformanceTest(
     jumpReach: number | null;
     sprint: number | null;
     ballControl: number | null;
+    notes?: string | null;
   },
 ) {
   const { error } = await supabase.from("performance_tests").insert({
@@ -87,6 +89,7 @@ export async function createPerformanceTest(
     jump_reach_cm: input.jumpReach,
     sprint_93639_seconds: input.sprint,
     ball_control_count: input.ballControl,
+    notes: input.notes ?? null,
   });
 
   if (error) {
@@ -197,4 +200,39 @@ export async function deleteGrowthMeasurement(participantId: string, measurement
   if (error) {
     throw new Error(`Wachstumsmessung konnte nicht gelöscht werden: ${error.message}`);
   }
+}
+
+/**
+ * Legt aus der Schnellerfassung Person, Wachstumsprofil, Messung und
+ * Leistungstest an. Die Person zuerst; schlägt danach ein Teil fehl, bleibt
+ * sie bestehen und die Fehler werden gesammelt zurückgegeben, damit beim
+ * erneuten Speichern kein Duplikat entsteht.
+ */
+export async function createQuickEntry(
+  plan: QuickEntryPlan,
+): Promise<{ id: string; failures: string[] }> {
+  const id = await createParticipant(plan.participant);
+  const steps: (() => Promise<void>)[] = [];
+
+  if (plan.profile) {
+    const profile = plan.profile;
+    steps.push(() => saveGrowthProfile(id, profile));
+  }
+  if (plan.measurement) {
+    const measurement = plan.measurement;
+    steps.push(() => createGrowthMeasurement(id, measurement));
+  }
+  if (plan.test) {
+    const test = plan.test;
+    steps.push(() => createPerformanceTest(id, test));
+  }
+
+  const results = await Promise.allSettled(steps.map((step) => step()));
+  const failures = results.flatMap((result) =>
+    result.status === "rejected"
+      ? [result.reason instanceof Error ? result.reason.message : "Unbekannter Fehler."]
+      : [],
+  );
+
+  return { id, failures };
 }
