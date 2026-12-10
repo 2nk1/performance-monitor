@@ -11,7 +11,6 @@ import {
   isFilterActive,
   parseAthleteListFilter,
   type AthleteListFilter,
-  type AthleteListSort,
   type ParticipantTypeFilter,
 } from "@/lib/athlete-list";
 import { fetchDashboardStats, fetchParticipants, queryKeys } from "@/lib/data";
@@ -20,12 +19,6 @@ const typeOptions: { value: ParticipantTypeFilter; label: string }[] = [
   { value: "all", label: "Alle" },
   { value: "athlete", label: "Athlet:innen" },
   { value: "reference", label: "Referenzen" },
-];
-
-const sortOptions: { value: AthleteListSort; label: string }[] = [
-  { value: "name", label: "Name (A–Z)" },
-  { value: "birth_year_desc", label: "Jahrgang (jüngste zuerst)" },
-  { value: "birth_year_asc", label: "Jahrgang (älteste zuerst)" },
 ];
 
 export function AthletesPage() {
@@ -189,24 +182,6 @@ export function AthletesPage() {
                 );
               })}
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="athlete-sort" className="mb-1 block text-sm font-medium">
-              Sortierung
-            </label>
-            <select
-              id="athlete-sort"
-              value={filter.sort}
-              onChange={(event) => updateFilter({ sort: event.target.value as AthleteListSort })}
-              className="w-full rounded-lg border border-card-border bg-card px-3 py-2 lg:w-auto"
-            >
-              {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
           </div>
         </div>
 
