@@ -257,7 +257,7 @@ export function buildQuickEntryPlan(
 
 export type SaveStatusRow = { label: string; status: string; saved: boolean };
 
-/** Kurzstatus je Datensatz für die Seitenleiste („✓“, „✓ 3/4“, „–“). Ignoriert Fehler. */
+/** Kurzstatus je Datensatz für die Seitenleiste („✓“, „3/4 ✓“, „–“). Ignoriert Fehler. */
 export function summarizeQuickEntry(
   values: QuickEntryValues,
   kind: QuickEntryKind,
@@ -275,14 +275,14 @@ export function summarizeQuickEntry(
   if (kind === "reference") {
     return [
       row("Referenz", filled("name")),
-      row("Leistungstest", testCount > 0, `✓ ${testCount}/4`),
+      row("Leistungstest", testCount > 0, `${testCount}/4 ✓`),
     ];
   }
 
   return [
     row("Athlet:in", filled("name")),
     row("Messung", filled("height")),
-    row("Leistungstest", testCount > 0, `✓ ${testCount}/4`),
+    row("Leistungstest", testCount > 0, `${testCount}/4 ✓`),
     row("Wachstumsprofil", values.sex === "male" || values.sex === "female"),
   ];
 }

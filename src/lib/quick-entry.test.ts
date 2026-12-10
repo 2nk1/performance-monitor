@@ -195,7 +195,7 @@ describe("summarizeQuickEntry", () => {
     ).toEqual([
       { label: "Athlet:in", saved: true, status: "✓" },
       { label: "Messung", saved: true, status: "✓" },
-      { label: "Leistungstest", saved: true, status: "✓ 3/4" },
+      { label: "Leistungstest", saved: true, status: "3/4 ✓" },
       { label: "Wachstumsprofil", saved: false, status: "–" },
     ]);
   });
