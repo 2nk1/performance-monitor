@@ -1,13 +1,17 @@
 import { CartesianGrid, Line, LineChart, ReferenceArea, Tooltip, XAxis, YAxis } from "recharts";
-import type { DevelopmentPoint, DevelopmentSeries } from "@/lib/development";
-import { formatMetricValue, metricConfig } from "@/lib/metrics";
+import {
+  formatDevelopmentValue,
+  getDevelopmentCriterionConfig,
+  type DevelopmentCriterion,
+  type DevelopmentPoint,
+  type DevelopmentSeries,
+} from "@/lib/development";
 import { computeChartDomain } from "@/lib/chart-domain";
 import { getSeriesColor } from "@/lib/series-colors";
 import { ChartLegend } from "@/components/chart-legend";
-import type { DevelopmentMetric } from "@/lib/types";
 
 type DevelopmentChartProps = {
-  metric: DevelopmentMetric;
+  metric: DevelopmentCriterion;
   points: DevelopmentPoint[];
   series: DevelopmentSeries[];
   athleteCount: number;
@@ -15,9 +19,15 @@ type DevelopmentChartProps = {
 
 type DevelopmentTooltipProps = {
   active?: boolean;
-  payload?: { dataKey: string; value: number; name: string; color?: string; payload: DevelopmentPoint }[];
+  payload?: {
+    dataKey: string;
+    value: number;
+    name: string;
+    color?: string;
+    payload: DevelopmentPoint;
+  }[];
   series: DevelopmentSeries[];
-  metric: DevelopmentMetric;
+  metric: DevelopmentCriterion;
 };
 
 /**
@@ -32,7 +42,7 @@ function DevelopmentTooltip({ active, payload, series, metric }: DevelopmentTool
     return null;
   }
 
-  const config = metricConfig[metric];
+  const config = getDevelopmentCriterionConfig(metric);
   const point = payload[0].payload as DevelopmentPoint | undefined;
   const seriesIds = new Set(series.map((item) => item.id));
   const personEntries = payload.filter((entry) => seriesIds.has(entry.dataKey));
@@ -43,15 +53,15 @@ function DevelopmentTooltip({ active, payload, series, metric }: DevelopmentTool
 
       {point?.hasNorm ? (
         <p className="mb-1 text-white/70">
-          Normbereich: {formatMetricValue(point.normRange[0], metric)}–
-          {formatMetricValue(point.normRange[1], metric)}
+          Normbereich: {formatDevelopmentValue(point.normRange[0], metric)}–
+          {formatDevelopmentValue(point.normRange[1], metric)}
           {config.unit ? ` ${config.unit}` : ""}
         </p>
       ) : null}
 
       {personEntries.map((entry) => (
         <p key={entry.dataKey} style={{ color: entry.color }}>
-          {entry.name}: {formatMetricValue(entry.value, metric)}
+          {entry.name}: {formatDevelopmentValue(entry.value, metric)}
           {config.unit ? ` ${config.unit}` : ""}
         </p>
       ))}
@@ -60,7 +70,7 @@ function DevelopmentTooltip({ active, payload, series, metric }: DevelopmentTool
 }
 
 export function DevelopmentChart({ metric, points, series, athleteCount }: DevelopmentChartProps) {
-  const config = metricConfig[metric];
+  const config = getDevelopmentCriterionConfig(metric);
 
   const values = points.flatMap((point) => {
     const seriesValues = series
@@ -107,9 +117,11 @@ export function DevelopmentChart({ metric, points, series, athleteCount }: Devel
         <div>
           <h2 className="text-lg font-semibold">{config.label}</h2>
 
-          <p className="mt-1 text-sm text-foreground/60">
-            {config.betterDirection === "higher" ? "Höher ist besser" : "Niedriger ist besser"}
-          </p>
+          {config.betterDirection ? (
+            <p className="mt-1 text-sm text-foreground/60">
+              {config.betterDirection === "higher" ? "Höher ist besser" : "Niedriger ist besser"}
+            </p>
+          ) : null}
         </div>
 
         <div className="text-right">
@@ -137,7 +149,11 @@ export function DevelopmentChart({ metric, points, series, athleteCount }: Devel
               left: 10,
             }}
           >
-            <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--color-card-border)" />
+            <CartesianGrid
+              vertical={false}
+              strokeDasharray="3 3"
+              stroke="var(--color-card-border)"
+            />
 
             <XAxis
               dataKey="index"
@@ -163,7 +179,7 @@ export function DevelopmentChart({ metric, points, series, athleteCount }: Devel
               axisLine={false}
               width={64}
               unit={config.unit}
-              tickFormatter={(value) => formatMetricValue(value, metric)}
+              tickFormatter={(value) => formatDevelopmentValue(value, metric, { axis: true })}
             />
 
             <Tooltip content={<DevelopmentTooltip series={series} metric={metric} />} />

@@ -1,8 +1,97 @@
 import { ageGroupOrder } from "@/lib/constants";
 import { computeAgeGroupStats } from "@/lib/age-group-stats";
-import { buildParticipantLabel, getComparisonMetricValue } from "@/lib/metrics";
+import { buildParticipantLabel, getComparisonMetricValue, metricConfig } from "@/lib/metrics";
 import { matchesParticipantFilter } from "@/lib/participant-filter";
-import type { ComparisonTest, DevelopmentMetric } from "@/lib/types";
+import type { ComparisonTest, DevelopmentMetric, HeightMeasurement } from "@/lib/types";
+
+/**
+ * Kriterien der Leistungsentwicklung: die Leistungs-Messgrößen plus die
+ * Körpergröße. Die Größe ist keine Leistung (kein „besser“), steht aber zur
+ * Einordnung daneben.
+ */
+export type DevelopmentCriterion = DevelopmentMetric | "body_height";
+
+export type DevelopmentCriterionConfig = {
+  label: string;
+  unit: string;
+  /** `null`: keine Leistung, keine Richtung. */
+  betterDirection: "higher" | "lower" | null;
+  decimals: number;
+  /** Nachkommastellen der Y-Achse, falls abweichend von `decimals`. */
+  axisDecimals?: number;
+};
+
+export function getDevelopmentCriterionConfig(
+  criterion: DevelopmentCriterion,
+): DevelopmentCriterionConfig {
+  return criterion === "body_height"
+    ? { label: "Körpergröße", unit: "cm", betterDirection: null, decimals: 1, axisDecimals: 0 }
+    : metricConfig[criterion];
+}
+
+export function formatDevelopmentValue(
+  value: number,
+  criterion: DevelopmentCriterion,
+  { axis = false }: { axis?: boolean } = {},
+): string {
+  const config = getDevelopmentCriterionConfig(criterion);
+  return value.toFixed(axis ? (config.axisDecimals ?? config.decimals) : config.decimals);
+}
+
+/**
+ * Größenmessungen haben kein Altersklassen-Feld. Eine Messung zählt für den
+ * Test derselben Person, der zeitlich am nächsten liegt, höchstens so viele
+ * Tage entfernt. Bei der Schnellerfassung ist das derselbe Tag.
+ */
+export const MAX_HEIGHT_TEST_GAP_DAYS = 90;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function dayDistance(a: string, b: string): number {
+  return Math.abs(Date.parse(a) - Date.parse(b)) / DAY_MS;
+}
+
+/**
+ * Ordnet jeder Größenmessung den nächstgelegenen Test zu und liefert pro Test
+ * die Körpergröße (oder `null`). Liegen mehrere Messungen beim selben Test,
+ * gewinnt die nächstgelegene; jede Messung zählt nur für einen Test.
+ */
+export function buildHeightByTest(
+  tests: ComparisonTest[],
+  measurements: HeightMeasurement[],
+): Map<string, number> {
+  const testsByParticipant = new Map<string, ComparisonTest[]>();
+  for (const test of tests) {
+    const list = testsByParticipant.get(test.participant.id) ?? [];
+    list.push(test);
+    testsByParticipant.set(test.participant.id, list);
+  }
+
+  const best = new Map<string, { height: number; gap: number }>();
+
+  for (const measurement of measurements) {
+    const candidates = testsByParticipant.get(measurement.participant_id) ?? [];
+    let nearest: { test: ComparisonTest; gap: number } | null = null;
+
+    for (const test of candidates) {
+      const gap = dayDistance(measurement.measured_at, test.test_date);
+      if (gap <= MAX_HEIGHT_TEST_GAP_DAYS && (!nearest || gap < nearest.gap)) {
+        nearest = { test, gap };
+      }
+    }
+
+    if (!nearest) {
+      continue;
+    }
+
+    const current = best.get(nearest.test.id);
+    if (!current || nearest.gap < current.gap) {
+      best.set(nearest.test.id, { height: Number(measurement.height_cm), gap: nearest.gap });
+    }
+  }
+
+  return new Map(Array.from(best, ([testId, { height }]) => [testId, height]));
+}
 
 /** Ein Datenpunkt pro Altersklasse. `ageGroup` ist die X-Achsen-Kategorie,
  * `norm*`-Felder beschreiben den Normbereich dieser Altersklasse,
@@ -36,7 +125,9 @@ export type DevelopmentData = {
 };
 
 type BuildDevelopmentDataOptions = {
-  metric: DevelopmentMetric;
+  metric: DevelopmentCriterion;
+  /** Nur für `body_height` nötig. */
+  heightMeasurements?: HeightMeasurement[];
   /** Leeres Array = keine Einschränkung (alle Jahrgänge). */
   birthYears: number[];
   showReferences: boolean;
@@ -61,8 +152,16 @@ type BuildDevelopmentDataOptions = {
  */
 export function buildDevelopmentData(
   tests: ComparisonTest[],
-  { metric, birthYears, showReferences }: BuildDevelopmentDataOptions,
+  { metric, birthYears, showReferences, heightMeasurements = [] }: BuildDevelopmentDataOptions,
 ): DevelopmentData {
+  let getValue: (test: ComparisonTest) => number | null;
+  if (metric === "body_height") {
+    const heightByTest = buildHeightByTest(tests, heightMeasurements);
+    getValue = (test) => heightByTest.get(test.id) ?? null;
+  } else {
+    getValue = (test) => getComparisonMetricValue(test, metric);
+  }
+
   const validAgeGroups = new Set<string>(ageGroupOrder);
 
   // Bei genau einem gewählten Jahrgang ist er für alle gezeigten Athlet:innen
@@ -77,7 +176,7 @@ export function buildDevelopmentData(
   // Populations-Statistik für den Normbereich: dieselbe Berechnung wie für
   // den Z-Index-Chart auf der Athletenseite (siehe `age-group-stats.ts`),
   // unabhängig von birthYears/showReferences.
-  const ageGroupStats = computeAgeGroupStats(tests, metric);
+  const ageGroupStats = computeAgeGroupStats(tests, getValue);
 
   for (const test of tests) {
     if (!test.age_group || !validAgeGroups.has(test.age_group)) {
@@ -90,7 +189,7 @@ export function buildDevelopmentData(
       continue;
     }
 
-    const value = getComparisonMetricValue(test, metric);
+    const value = getValue(test);
 
     if (value === null) {
       continue;

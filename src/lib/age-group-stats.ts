@@ -33,8 +33,14 @@ export type AgeGroupStats = {
  */
 export function computeAgeGroupStats(
   tests: ComparisonTest[],
-  metric: ComparisonMetric,
+  metric: ComparisonMetric | ((test: ComparisonTest) => number | null),
 ): Map<string, AgeGroupStats> {
+  // Statt einer Messgröße kann auch eine Funktion übergeben werden, die den
+  // Wert je Test liefert (z. B. die dem Test zugeordnete Körpergröße).
+  const getValue =
+    typeof metric === "function"
+      ? metric
+      : (test: ComparisonTest) => getComparisonMetricValue(test, metric);
   const validAgeGroups = new Set<string>(ageGroupOrder);
   const valuesByAgeGroup = new Map<string, Map<string, number>>();
 
@@ -47,7 +53,7 @@ export function computeAgeGroupStats(
       continue;
     }
 
-    const value = getComparisonMetricValue(test, metric);
+    const value = getValue(test);
 
     if (value === null) {
       continue;

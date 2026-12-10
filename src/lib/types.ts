@@ -29,3 +29,9 @@ export type GrowthComparisonAthlete = Pick<
   Pick<GrowthProfile, "sex" | "birth_date"> & {
     measurements: Pick<GrowthMeasurement, "measured_at" | "height_cm">[];
   };
+
+/** Eine Größenmessung, wie sie die Leistungsentwicklung zur Altersklassen-Zuordnung braucht. */
+export type HeightMeasurement = Pick<
+  GrowthMeasurement,
+  "participant_id" | "measured_at" | "height_cm"
+>;
