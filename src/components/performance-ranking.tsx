@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BirthYearMultiSelect } from "@/components/birth-year-multi-select";
+import { fetchHeightMeasurements, queryKeys } from "@/lib/data";
 import { metricConfig } from "@/lib/metrics";
 import {
   buildRankingTable,
   getAvailableBirthYears,
   getAvailableYears,
+  getLatestHeights,
   rankingMetrics,
 } from "@/lib/ranking";
 import type { ComparisonMetric, ComparisonTest } from "@/lib/types";
@@ -37,6 +40,16 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
   const [showReferences, setShowReferences] = useState(true);
 
   const availableBirthYears = useMemo(() => getAvailableBirthYears(tests), [tests]);
+
+  // Fehlen die Größen (noch), bleibt die Spalte leer; das Ranking selbst hängt nicht daran.
+  const { data: heightMeasurements } = useQuery({
+    queryKey: queryKeys.heightMeasurements,
+    queryFn: fetchHeightMeasurements,
+  });
+  const latestHeights = useMemo(
+    () => getLatestHeights(heightMeasurements ?? []),
+    [heightMeasurements],
+  );
 
   const availableYears = useMemo(() => getAvailableYears(tests), [tests]);
 
@@ -115,10 +128,11 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-card-border">
-            <div className="grid min-w-205 grid-cols-[56px_1fr_90px_repeat(5,112px)] gap-3 border-b border-card-border bg-card px-4 py-2 text-sm font-medium text-foreground/60">
+            <div className="grid min-w-243 grid-cols-[56px_minmax(140px,1fr)_76px_72px_repeat(5,100px)] gap-3 border-b border-card-border bg-card px-4 py-2 text-sm font-medium text-foreground/60">
               <span>Rang</span>
               <span>Name</span>
               <span>Jahrgang</span>
+              <span>Größe</span>
               {rankingMetrics.map((metric) => {
                 const isActive = metric === sortMetric;
 
@@ -147,7 +161,7 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
               <Link
                 key={row.id}
                 to={`/athletes/${row.id}`}
-                className="grid min-w-205 grid-cols-[56px_1fr_90px_repeat(5,112px)] items-center gap-3 border-b border-card-border/50 px-4 py-3 text-sm last:border-b-0 hover:bg-card-border/30 focus-visible:bg-card-border/30 focus-visible:outline-none"
+                className="grid min-w-243 grid-cols-[56px_minmax(140px,1fr)_76px_72px_repeat(5,100px)] items-center gap-3 border-b border-card-border/50 px-4 py-3 text-sm last:border-b-0 hover:bg-card-border/30 focus-visible:bg-card-border/30 focus-visible:outline-none"
               >
                 <span
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${rankBadgeClass(row.rank)}`}
@@ -163,6 +177,9 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
                   ) : null}
                 </span>
                 <span className="text-foreground/70">{row.birthYear ?? "-"}</span>
+                <span className="text-foreground/70">
+                  {latestHeights.has(row.id) ? `${Math.round(latestHeights.get(row.id)!)} cm` : "-"}
+                </span>
                 {rankingMetrics.map((metric) => {
                   const cell = row.values[metric];
                   const unit = metricConfig[metric].unit;
