@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { BirthYearMultiSelect } from "@/components/birth-year-multi-select";
 import { DevelopmentChart } from "@/components/development-chart";
-import { buildDevelopmentData } from "@/lib/development";
+import { fetchHeightMeasurements, queryKeys } from "@/lib/data";
+import { buildDevelopmentData, type DevelopmentCriterion } from "@/lib/development";
 import { getAvailableBirthYears } from "@/lib/ranking";
 import type { ComparisonTest, DevelopmentMetric } from "@/lib/types";
 
@@ -19,15 +21,30 @@ const developmentMetricOptions: { value: DevelopmentMetric; label: string }[] = 
 
 export function PerformanceDevelopment({ tests }: PerformanceDevelopmentProps) {
   const [birthYears, setBirthYears] = useState<number[]>([]);
-  const [metric, setMetric] = useState<DevelopmentMetric>("jump_height");
+  const [metric, setMetric] = useState<DevelopmentCriterion>("jump_height");
   const [showReferences, setShowReferences] = useState(true);
 
   const availableBirthYears = useMemo(() => getAvailableBirthYears(tests), [tests]);
 
+  // Größenmessungen erst laden, wenn die Körpergröße gewählt ist.
+  const heights = useQuery({
+    queryKey: queryKeys.heightMeasurements,
+    queryFn: fetchHeightMeasurements,
+    enabled: metric === "body_height",
+  });
+
   const { points, series, athleteCount } = useMemo(
-    () => buildDevelopmentData(tests, { metric, birthYears, showReferences }),
-    [tests, metric, birthYears, showReferences],
+    () =>
+      buildDevelopmentData(tests, {
+        metric,
+        birthYears,
+        showReferences,
+        heightMeasurements: heights.data,
+      }),
+    [tests, metric, birthYears, showReferences, heights.data],
   );
+
+  const heightsLoading = metric === "body_height" && heights.isPending;
 
   return (
     <div className="space-y-6">
@@ -43,14 +60,19 @@ export function PerformanceDevelopment({ tests }: PerformanceDevelopmentProps) {
             <label className="mb-1 block text-sm font-medium">Messgröße</label>
             <select
               value={metric}
-              onChange={(event) => setMetric(event.target.value as DevelopmentMetric)}
+              onChange={(event) => setMetric(event.target.value as DevelopmentCriterion)}
               className="h-10 w-full rounded-lg border border-card-border px-3"
             >
-              {developmentMetricOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
+              <optgroup label="Leistung">
+                {developmentMetricOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Wachstum">
+                <option value="body_height">Körpergröße</option>
+              </optgroup>
             </select>
           </div>
 
@@ -70,12 +92,18 @@ export function PerformanceDevelopment({ tests }: PerformanceDevelopmentProps) {
         </div>
       </section>
 
-      <DevelopmentChart
-        metric={metric}
-        points={points}
-        series={series}
-        athleteCount={athleteCount}
-      />
+      {heights.isError && metric === "body_height" ? (
+        <p className="text-sm text-red-400">{heights.error.message}</p>
+      ) : heightsLoading ? (
+        <p className="text-sm text-foreground/60">Lade Größenmessungen...</p>
+      ) : (
+        <DevelopmentChart
+          metric={metric}
+          points={points}
+          series={series}
+          athleteCount={athleteCount}
+        />
+      )}
     </div>
   );
 }

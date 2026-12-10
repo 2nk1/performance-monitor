@@ -5,6 +5,7 @@ import type {
   GrowthComparisonAthlete,
   GrowthMeasurement,
   GrowthProfile,
+  HeightMeasurement,
   Participant,
   PerformanceTest,
 } from "@/lib/types";
@@ -18,6 +19,8 @@ export const queryKeys = {
   performanceTest: (id: string, testId: string) => ["performance-tests", id, testId] as const,
   comparison: ["comparison"] as const,
   growthComparison: ["growth-comparison"] as const,
+  // Unter `growth-comparison`, damit es mit den Wachstumsdaten invalidiert wird.
+  heightMeasurements: ["growth-comparison", "heights"] as const,
   growthProfile: (id: string) => ["growth-profile", id] as const,
   growthMeasurementsByParticipant: (id: string) =>
     ["growth-measurements", "participant", id] as const,
@@ -358,4 +361,27 @@ export async function fetchGrowthComparison(): Promise<GrowthComparisonAthlete[]
       measurements: measurementsByParticipant.get(row.participant_id) ?? [],
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+
+/** Alle Größenmessungen aktiver Personen, aufsteigend nach Datum. */
+export async function fetchHeightMeasurements(): Promise<HeightMeasurement[]> {
+  // Explizit typisiert, da `database.types.ts` keine Fremdschlüssel-Metadaten
+  // enthält (siehe `fetchComparisonTests`).
+  type Row = Pick<GrowthMeasurement, "participant_id" | "measured_at" | "height_cm">;
+
+  const { data, error } = await supabase
+    .from("growth_measurements")
+    .select<string, Row>("participant_id, measured_at, height_cm, participants!inner(active)")
+    .eq("participants.active", true)
+    .order("measured_at", { ascending: true });
+
+  if (error) {
+    throw new Error(`Größenmessungen konnten nicht geladen werden: ${error.message}`);
+  }
+
+  return (data ?? []).map(({ participant_id, measured_at, height_cm }) => ({
+    participant_id,
+    measured_at,
+    height_cm: Number(height_cm),
+  }));
 }
