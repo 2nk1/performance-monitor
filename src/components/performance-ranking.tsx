@@ -1,10 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { BirthYearMultiSelect } from "@/components/birth-year-multi-select";
+import { fetchHeightMeasurements, queryKeys } from "@/lib/data";
 import { metricConfig } from "@/lib/metrics";
 import {
   buildRankingTable,
   getAvailableBirthYears,
   getAvailableYears,
+  getLatestHeights,
   rankingMetrics,
 } from "@/lib/ranking";
 import type { ComparisonMetric, ComparisonTest } from "@/lib/types";
@@ -37,6 +41,16 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
 
   const availableBirthYears = useMemo(() => getAvailableBirthYears(tests), [tests]);
 
+  // Fehlen die Größen (noch), bleibt die Spalte leer; das Ranking selbst hängt nicht daran.
+  const { data: heightMeasurements } = useQuery({
+    queryKey: queryKeys.heightMeasurements,
+    queryFn: fetchHeightMeasurements,
+  });
+  const latestHeights = useMemo(
+    () => getLatestHeights(heightMeasurements ?? []),
+    [heightMeasurements],
+  );
+
   const availableYears = useMemo(() => getAvailableYears(tests), [tests]);
 
   useEffect(() => {
@@ -55,7 +69,7 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-card-border bg-card p-5">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div>
             <label className="mb-1 block text-sm font-medium">Testjahr</label>
             <select
@@ -81,21 +95,6 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
             selectedYears={birthYears}
             onChange={setBirthYears}
           />
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">Rang nach</label>
-            <select
-              value={sortMetric}
-              onChange={(event) => setSortMetric(event.target.value as ComparisonMetric)}
-              className="h-10 w-full rounded-lg border border-card-border px-3"
-            >
-              {rankingMetrics.map((metric) => (
-                <option key={metric} value={metric}>
-                  {metricConfig[metric].label}
-                </option>
-              ))}
-            </select>
-          </div>
 
           <div>
             <span aria-hidden="true" className="mb-1 hidden text-sm font-medium xl:block">
@@ -129,21 +128,40 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-card-border">
-            <div className="grid min-w-205 grid-cols-[56px_1fr_90px_repeat(5,112px)] gap-3 border-b border-card-border bg-card px-4 py-2 text-sm font-medium text-foreground/60">
+            <div className="grid min-w-243 grid-cols-[56px_minmax(140px,1fr)_76px_72px_repeat(5,100px)] gap-3 border-b border-card-border bg-card px-4 py-2 text-sm font-medium text-foreground/60">
               <span>Rang</span>
               <span>Name</span>
               <span>Jahrgang</span>
-              {rankingMetrics.map((metric) => (
-                <span key={metric} className="text-right">
-                  {metricConfig[metric].label}
-                </span>
-              ))}
+              <span>Größe</span>
+              {rankingMetrics.map((metric) => {
+                const isActive = metric === sortMetric;
+
+                // Klick auf den Spaltenkopf rankt nach dieser Messgröße. Die
+                // Richtung ergibt sich aus „besser“ und ist nicht umschaltbar.
+                return (
+                  <button
+                    key={metric}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setSortMetric(metric)}
+                    className={`flex items-center justify-end gap-1 text-right hover:text-foreground ${
+                      isActive ? "text-foreground" : ""
+                    }`}
+                  >
+                    {metricConfig[metric].label}
+                    <span aria-hidden className={isActive ? "" : "invisible"}>
+                      ▼
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {rows.map((row) => (
-              <div
+              <Link
                 key={row.id}
-                className="grid min-w-205 grid-cols-[56px_1fr_90px_repeat(5,112px)] items-center gap-3 border-b border-card-border/50 px-4 py-3 text-sm last:border-b-0"
+                to={`/athletes/${row.id}`}
+                className="grid min-w-243 grid-cols-[56px_minmax(140px,1fr)_76px_72px_repeat(5,100px)] items-center gap-3 border-b border-card-border/50 px-4 py-3 text-sm last:border-b-0 hover:bg-card-border/30 focus-visible:bg-card-border/30 focus-visible:outline-none"
               >
                 <span
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${rankBadgeClass(row.rank)}`}
@@ -159,6 +177,9 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
                   ) : null}
                 </span>
                 <span className="text-foreground/70">{row.birthYear ?? "-"}</span>
+                <span className="text-foreground/70">
+                  {latestHeights.has(row.id) ? `${Math.round(latestHeights.get(row.id)!)} cm` : "-"}
+                </span>
                 {rankingMetrics.map((metric) => {
                   const cell = row.values[metric];
                   const unit = metricConfig[metric].unit;
@@ -169,7 +190,13 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
                         <span className="text-foreground/30">-</span>
                       ) : (
                         <span
-                          className={cell.isCarriedOver ? "text-amber-700" : "font-semibold"}
+                          className={
+                            cell.isCarriedOver
+                              ? "text-amber-700"
+                              : metric === sortMetric
+                                ? "font-semibold"
+                                : "text-foreground/80"
+                          }
                           title={
                             cell.isCarriedOver && cell.testDate
                               ? `Kein Wert in ${year}, letzter bekannter Wert aus ${cell.testDate.slice(0, 4)}`
@@ -184,7 +211,7 @@ export function PerformanceRanking({ tests }: PerformanceRankingProps) {
                     </span>
                   );
                 })}
-              </div>
+              </Link>
             ))}
           </div>
         )}

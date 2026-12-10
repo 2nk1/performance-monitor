@@ -1,6 +1,6 @@
 import { getComparisonMetricValue, metricConfig } from "@/lib/metrics";
 import { matchesParticipantFilter } from "@/lib/participant-filter";
-import type { ComparisonMetric, ComparisonTest } from "@/lib/types";
+import type { ComparisonMetric, ComparisonTest, HeightMeasurement } from "@/lib/types";
 
 export const rankingMetrics = Object.keys(metricConfig) as ComparisonMetric[];
 
@@ -167,4 +167,21 @@ export function buildRankingTable(
   const unrankedRows: RankingRow[] = withoutValue.map((row) => ({ ...row, rank: null }));
 
   return [...rankedRows, ...unrankedRows];
+}
+
+/**
+ * Neueste Körpergröße je Person, unabhängig vom gewählten Testjahr. Die Größe
+ * ist keine Leistung und wird im Ranking nur als Info neben dem Jahrgang gezeigt.
+ */
+export function getLatestHeights(measurements: HeightMeasurement[]): Map<string, number> {
+  const latest = new Map<string, { measuredAt: string; height: number }>();
+
+  for (const { participant_id, measured_at, height_cm } of measurements) {
+    const current = latest.get(participant_id);
+    if (!current || measured_at > current.measuredAt) {
+      latest.set(participant_id, { measuredAt: measured_at, height: Number(height_cm) });
+    }
+  }
+
+  return new Map(Array.from(latest, ([id, { height }]) => [id, height]));
 }

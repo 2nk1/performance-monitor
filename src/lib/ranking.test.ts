@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRankingTable } from "@/lib/ranking";
+import { buildRankingTable, getLatestHeights } from "@/lib/ranking";
 import { createTest } from "@/lib/test-utils";
 
 describe("buildRankingTable", () => {
@@ -170,3 +170,19 @@ describe("buildRankingTable", () => {
   });
 });
 
+describe("getLatestHeights", () => {
+  it("returns the newest height per person regardless of order", () => {
+    const heights = getLatestHeights([
+      { participant_id: "a", measured_at: "2026-03-01", height_cm: 160 },
+      { participant_id: "a", measured_at: "2025-03-01", height_cm: 150 },
+      { participant_id: "b", measured_at: "2024-01-01", height_cm: 170 },
+    ]);
+
+    expect(heights).toEqual(
+      new Map([
+        ["a", 160],
+        ["b", 170],
+      ]),
+    );
+  });
+});
