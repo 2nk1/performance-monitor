@@ -17,7 +17,7 @@ import type {
   TrajectoryModel,
 } from "@/lib/growth/analysis";
 import type { CurveKey } from "@/lib/growth/curve-visibility";
-import { isExtrapolatedReference, referenceCurve } from "@/lib/growth/percentiles";
+import { referenceCurve } from "@/lib/growth/percentiles";
 import { KIGGS_MAX_AGE } from "@/lib/growth/reference/kiggs-height";
 import { timingLabels } from "@/lib/growth/timing";
 import type { MirwaldCurve } from "@/lib/growth/trajectory";
@@ -215,16 +215,17 @@ export function GrowthChart({
 
     data.push(row);
   });
-  const hasExtrapolatedReference = reference.some((point) => isExtrapolatedReference(point.age));
   data.sort((a, b) => a.age - b.age);
-  const hasKrHistory = points.some((point) => point.khamisRoche !== null);
+  // Der jüngste Wert ist der Startpunkt der Zielgröße-Linie. Erst ab zwei
+  // Werten zeigt die Linie je Messung etwas Eigenes (wie sich die Prognose verändert).
+  const hasKrHistory = points.filter((point) => point.khamisRoche !== null).length >= 2;
   const hasTypeBand = curveSets.some((set) => set.band?.kind === "types");
   const hasErrorBand = curveSets.some((set) => set.band?.kind === "error");
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-5">
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-foreground/70">
-        <LegendItem color={HEIGHT_COLOR} label="Gemessene Größe" />
+        <LegendItem color={HEIGHT_COLOR} label="Gemessene Größe" dot />
         <span className="flex items-center gap-2">
           <span
             className="inline-block h-3 w-5 rounded-sm"
@@ -232,20 +233,13 @@ export function GrowthChart({
           />
           KiGGS P3 bis P97
         </span>
-        {hasExtrapolatedReference ? (
-          <span className="flex items-center gap-2">
-            <span
-              className="inline-block h-3 w-5 rounded-sm"
-              style={{ background: "var(--color-foreground)", opacity: 0.05 }}
-            />
-            KiGGS ab 18 fortgeschrieben
-          </span>
-        ) : null}
         {hasKrHistory ? (
           <LegendItem
             color={predictionColors["khamis-roche"]}
-            label="Khamis-Roche je Messung"
-            dashed
+            label="Khamis-Roche-Prognose je Messung"
+            dash="4 3"
+            width={1.5}
+            dot
           />
         ) : null}
         {available.map((prediction) => (
@@ -253,7 +247,8 @@ export function GrowthChart({
             key={prediction.id}
             color={predictionColors[prediction.id]}
             label={`Zielgröße ${prediction.label}`}
-            dashed
+            dash="6 4"
+            width={2}
           />
         ))}
         {curveSets.length > 0 ? (
@@ -477,15 +472,22 @@ export function GrowthChart({
   );
 }
 
+/** Legendeneintrag, der Strich und Punkte genauso zeigt wie im Diagramm. */
 function LegendItem({
   color,
   label,
-  dashed,
+  dash,
+  width = 2.5,
+  dot,
   thin,
 }: {
   color: string;
   label: string;
-  dashed?: boolean;
+  /** Strichmuster wie `strokeDasharray` der Linie im Diagramm. */
+  dash?: string;
+  width?: number;
+  /** Punkte auf der Linie, wie bei Werten je Messung. */
+  dot?: boolean;
   /** Dünne Linie für Schätzungen, so dünn wie die Perzentile. */
   thin?: boolean;
 }) {
@@ -498,9 +500,15 @@ function LegendItem({
           x2="22"
           y2="4"
           stroke={color}
-          strokeWidth={thin ? "1" : "2.5"}
-          strokeDasharray={dashed ? "5 3" : undefined}
+          strokeWidth={thin ? 1 : width}
+          strokeDasharray={dash}
         />
+        {dot ? (
+          <>
+            <circle cx="3" cy="4" r="2.5" fill={color} />
+            <circle cx="19" cy="4" r="2.5" fill={color} />
+          </>
+        ) : null}
       </svg>
       {label}
     </span>
