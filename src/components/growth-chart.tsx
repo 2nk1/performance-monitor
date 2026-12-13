@@ -17,7 +17,7 @@ import type {
   TrajectoryModel,
 } from "@/lib/growth/analysis";
 import type { CurveKey } from "@/lib/growth/curve-visibility";
-import { isExtrapolatedReference, referenceCurve } from "@/lib/growth/percentiles";
+import { referenceCurve } from "@/lib/growth/percentiles";
 import { KIGGS_MAX_AGE } from "@/lib/growth/reference/kiggs-height";
 import { timingLabels } from "@/lib/growth/timing";
 import type { MirwaldCurve } from "@/lib/growth/trajectory";
@@ -215,7 +215,6 @@ export function GrowthChart({
 
     data.push(row);
   });
-  const hasExtrapolatedReference = reference.some((point) => isExtrapolatedReference(point.age));
   data.sort((a, b) => a.age - b.age);
   // Der jüngste Wert ist der Startpunkt der Zielgröße-Linie. Erst ab zwei
   // Werten zeigt die Linie je Messung etwas Eigenes (wie sich die Prognose verändert).
@@ -234,15 +233,6 @@ export function GrowthChart({
           />
           KiGGS P3 bis P97
         </span>
-        {hasExtrapolatedReference ? (
-          <span className="flex items-center gap-2">
-            <span
-              className="inline-block h-3 w-5 rounded-sm"
-              style={{ background: "var(--color-foreground)", opacity: 0.05 }}
-            />
-            KiGGS ab 18 fortgeschrieben
-          </span>
-        ) : null}
         {hasKrHistory ? (
           <LegendItem
             color={predictionColors["khamis-roche"]}
