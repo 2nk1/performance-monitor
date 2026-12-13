@@ -95,6 +95,19 @@ export function buildVelocitySeries(samples: Sample[]): VelocityPoint[] {
   });
 }
 
+/** Unterhalb dieses Alters dominiert das Säuglings-/Kleinkindwachstum die Skala. */
+export const VELOCITY_MIN_DISPLAY_AGE = 6;
+
+/** Punkte, die im Diagramm der Wachstumsgeschwindigkeit gezeigt werden. */
+export function velocityDisplayPoints(series: VelocityPoint[]): VelocityPoint[] {
+  return series.filter((point) => point.age >= VELOCITY_MIN_DISPLAY_AGE);
+}
+
+/** Ein Diagramm braucht mindestens zwei Raten, also drei Messungen ab 6 Jahren. */
+export function hasVelocityChart(series: VelocityPoint[]): boolean {
+  return velocityDisplayPoints(series).length >= 2;
+}
+
 export type PeakResult = {
   /**
    * confirmed: Gipfel beobachtet (Anstieg und deutlicher Abfall gesehen).

@@ -25,6 +25,7 @@ import {
 import { buildJumpSeries } from "@/lib/growth/jump";
 import { armSpanRatio } from "@/lib/growth/proportions";
 import { PHV_TIMING_THRESHOLDS, timingLabels } from "@/lib/growth/timing";
+import { hasVelocityChart } from "@/lib/growth/velocity";
 import type { GrowthSex } from "@/lib/types";
 import { NotFoundPage } from "@/pages/not-found-page";
 
@@ -66,6 +67,39 @@ function timingTooltip(timing: GrowthAnalysis["timing"], sex: GrowthSex): string
     case "presumed":
       return `Älter als die Spät-Grenze (${formatNumber(PHV_TIMING_THRESHOLDS[sex].late)} J.) und noch kein Schub sichtbar. Ein sehr flacher Schub könnte im Messrauschen untergehen.`;
   }
+}
+
+/**
+ * Hinweise unter dem Geschwindigkeitsdiagramm. Ohne Diagramm keine: Dann
+ * erklärt der Platzhalter im Diagramm selbst, was fehlt.
+ */
+function velocityNotes(analysis: GrowthAnalysis): string[] {
+  if (!hasVelocityChart(analysis.velocity)) {
+    return [];
+  }
+
+  const notes: string[] = [];
+
+  if (analysis.peak.status !== "confirmed") {
+    notes.push(analysis.peak.note);
+  }
+
+  if (analysis.velocitySource.kind === "reach") {
+    const { scale, scaleSource } = analysis.velocitySource;
+    notes.push(
+      `Zu wenige Größenmessungen, Rate aus der Reichhöhe der Leistungstests × ${formatNumber(scale, 2)} (${scaleSource === "measured" ? "Größe/Reichhöhe gemessen" : "Erfahrungswert"}).`,
+    );
+  }
+
+  return notes;
+}
+
+function VelocityNotes({ analysis }: { analysis: GrowthAnalysis }) {
+  const notes = velocityNotes(analysis);
+
+  return notes.length > 0 ? (
+    <p className="mt-3 text-xs text-foreground/50">{notes.join(" ")}</p>
+  ) : null;
 }
 
 type PredictionTileProps = {
@@ -384,14 +418,9 @@ export function AthleteGrowthPage() {
               predictions={analysis.predictions}
               modelTrajectories={analysis.modelTrajectories}
               mirwaldCurve={analysis.mirwaldCurve}
-              curveNotes={analysis.curveNotes}
               sex={profile.sex}
               visible={visibleCurves}
             />
-            <p className="mt-3 text-xs text-foreground/50">
-              Gestrichelt: Zielgröße, schattiert: ihr Fehlerbereich. Dünne Linie und Band: möglicher
-              Verlauf je nach Entwicklungstyp (Sherar et al. 2005).
-            </p>
           </section>
 
           <section className="mb-10">
@@ -406,14 +435,7 @@ export function AthleteGrowthPage() {
               sex={profile.sex}
               peak={analysis.peak}
             />
-            <p className="mt-3 text-xs text-foreground/50">
-              {analysis.peak.status === "confirmed" ? "" : `${analysis.peak.note} `}
-              {analysis.velocitySource.kind === "reach"
-                ? `Zu wenige Größenmessungen, Rate aus der Reichhöhe der Leistungstests × ${formatNumber(analysis.velocitySource.scale, 2)} (${analysis.velocitySource.scaleSource === "measured" ? "Größe/Reichhöhe gemessen" : "Erfahrungswert"}). `
-                : ""}
-              Bänder: Gipfelalter früh, normal, spät (Kozieł & Malina 2018). Gepunktet: Median der
-              KiGGS-Referenz, glättet den Schub.
-            </p>
+            <VelocityNotes analysis={analysis} />
           </section>
 
           {jumpPoints.length > 0 ? (
