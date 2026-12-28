@@ -48,5 +48,5 @@ Vor einem PR müssen `npm test`, `npm run lint` und `npx tsc -b` fehlerfrei lauf
 
 - **Datenbasis:** Die KiGGS-Tabelle (P3, P50, P97) reicht von 0 bis 18 Jahren. Zwischen den Tabellenwerten wird monoton kubisch interpoliert (PCHIP).
 - **Fortschreibung:** Von 18 bis 21 Jahren (`REFERENCE_MAX_AGE`) wird jede Perzentile mit ihrer Steigung bei 18 fortgeschrieben, und das Wachstum läuft exponentiell aus (`EXTENSION_TAU`).
-- **Darstellung:** Fortgeschriebene Werte sind keine Messdaten. Diagramme zeigen sie heller und kennzeichnen sie (`isExtrapolatedReference`).
+- **Darstellung:** Fortgeschriebene Werte sind keine Messdaten. Das Wachstumsdiagramm zeigt das Band ab 18 heller, ohne eigenen Legendeneintrag. `isExtrapolatedReference` sagt, ob ein Wert fortgeschrieben ist.
 - **Keine fremden Kurven:** Keine CDC- oder WHO-Daten mit KiGGS mischen.
