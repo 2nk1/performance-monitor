@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyPhvTiming } from "@/lib/growth/timing";
-import { buildVelocitySeries } from "@/lib/growth/velocity";
+import { buildVelocitySeries, hasVelocityChart, type VelocityPoint } from "@/lib/growth/velocity";
 import {
   ageInYears,
   buildGrowthAnalysis,
@@ -587,5 +587,22 @@ describe("peak from standing reach when heights are missing", () => {
 
     expect(analysis.velocitySource).toEqual({ kind: "height" });
     expect(analysis.peak.status).toBe("insufficient");
+  });
+});
+
+describe("hasVelocityChart", () => {
+  const point = (age: number): VelocityPoint => ({
+    age,
+    velocity: 6,
+    smoothed: 6,
+    intervalYears: 1,
+    from: "",
+    to: "",
+  });
+
+  it("needs two rates from 6 years on", () => {
+    expect(hasVelocityChart([point(7)])).toBe(false);
+    expect(hasVelocityChart([point(5), point(7)])).toBe(false);
+    expect(hasVelocityChart([point(7), point(8)])).toBe(true);
   });
 });

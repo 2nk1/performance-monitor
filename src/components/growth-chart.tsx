@@ -33,8 +33,6 @@ type GrowthChartProps = {
   modelTrajectories: GrowthAnalysis["modelTrajectories"];
   /** Verlauf zur Mirwald/Sherar-Zielgröße mit Band. */
   mirwaldCurve: MirwaldCurve | null;
-  /** Grund je Modell, warum es keinen Verlauf gibt. */
-  curveNotes: GrowthAnalysis["curveNotes"];
   sex: GrowthSex;
   visible: Set<CurveKey>;
 };
@@ -56,7 +54,6 @@ export function GrowthChart({
   predictions,
   modelTrajectories,
   mirwaldCurve,
-  curveNotes,
   sex,
   visible,
 }: GrowthChartProps) {
@@ -129,10 +126,6 @@ export function GrowthChart({
     curveSets
       .find((set) => set.id === "mirwald-sherar" && set.band?.kind === "error")
       ?.ages.at(-1) ?? null;
-
-  const notes = (["khamis-roche", "mid-parent", "mirwald-sherar"] as const).flatMap((id) =>
-    visible.has(id) && curveNotes[id] ? [`${labelOf(id)}: ${curveNotes[id]}`] : [],
-  );
 
   const xMin = Math.floor(points[0].age) - 0.5;
   const xMax = Math.max(
@@ -278,10 +271,6 @@ export function GrowthChart({
           </span>
         ) : null}
       </div>
-
-      {notes.length > 0 ? (
-        <p className="mb-3 text-xs text-foreground/60">Kein Verlauf: {notes.join(" · ")}</p>
-      ) : null}
 
       <ComposedChart
         responsive
