@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutLegend, resolveCssVariables } from "@/lib/chart-export";
+import { exportColor, layoutLegend, resolveCssVariables } from "@/lib/chart-export";
 
 describe("resolveCssVariables", () => {
   const lookup = (name: string) => (name === "--color-foreground" ? " #f2ede0" : "");
@@ -12,6 +12,16 @@ describe("resolveCssVariables", () => {
 
   it("lässt unbekannte Variablen stehen", () => {
     expect(resolveCssVariables("var(--fehlt)", lookup)).toBe("var(--fehlt)");
+  });
+});
+
+describe("exportColor", () => {
+  it("macht die dunkle Karte in der Datei weiß", () => {
+    expect(exportColor("--color-card", () => "#17140f")).toBe("#ffffff");
+  });
+
+  it("übernimmt sonst die Farbe der App", () => {
+    expect(exportColor("--color-primary", () => "#d1a954")).toBe("#d1a954");
   });
 });
 

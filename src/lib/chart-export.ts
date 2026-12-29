@@ -19,6 +19,21 @@ const ITEM_GAP = 20;
 /** Breite von Symbol und Abstand vor dem Text. */
 const SYMBOL_SPACE = 30;
 
+/**
+ * Helle Farben für die Datei: Das dunkle App-Theme wirkt außerhalb der App,
+ * etwa in Dokumenten oder gedruckt, fehl am Platz.
+ */
+const EXPORT_COLORS: Record<string, string> = {
+  "--color-card": "#ffffff",
+  "--color-foreground": "#1f1b14",
+  "--color-card-border": "#d8d3c7",
+};
+
+/** Farbe einer CSS-Variable in der Datei; ohne helle Entsprechung gilt der Wert der App. */
+export function exportColor(name: string, appColor: (name: string) => string): string {
+  return EXPORT_COLORS[name] ?? appColor(name);
+}
+
 /** Ersetzt `var(--name)` durch den Wert. Unbekannte Variablen bleiben stehen. */
 export function resolveCssVariables(markup: string, lookup: (name: string) => string): string {
   return markup.replace(
@@ -84,7 +99,7 @@ function legendSymbol(entry: LegendEntry): SVGElement[] {
 
 /**
  * Baut aus dem angezeigten Diagramm eine eigenständige SVG-Datei: mit Legende
- * und Hintergrund, und mit festen Farben statt der CSS-Variablen der App.
+ * und weißem Hintergrund, und mit festen Farben statt der CSS-Variablen der App.
  */
 export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): string {
   const style = getComputedStyle(chart);
@@ -109,7 +124,7 @@ export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): stri
     width,
     height,
     viewBox: `0 0 ${width} ${height}`,
-    color: style.color,
+    color: "var(--color-foreground)",
     "font-family": style.fontFamily,
     "font-size": style.fontSize,
   });
@@ -146,7 +161,7 @@ export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): stri
   root.append(copy);
 
   return resolveCssVariables(new XMLSerializer().serializeToString(root), (name) =>
-    style.getPropertyValue(name),
+    exportColor(name, (variable) => style.getPropertyValue(variable)),
   );
 }
 
