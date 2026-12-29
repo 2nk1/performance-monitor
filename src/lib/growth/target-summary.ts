@@ -1,9 +1,15 @@
-import { buildGrowthAnalysis, type PredictionModelId } from "@/lib/growth/analysis";
+import {
+  buildGrowthAnalysis,
+  selectPrimaryPrediction,
+  type PredictionModelId,
+} from "@/lib/growth/analysis";
+import { buildBayesSitarPrediction } from "@/lib/growth/bayes-sitar-prediction";
+import { summarizeMaturity } from "@/lib/growth/maturity-summary";
 import type { GrowthComparisonAthlete } from "@/lib/types";
 
 type Range = [low: number, high: number];
 
-export type TargetModel = "khamis-roche" | "mid-parent" | "mirwald-sherar";
+export type TargetModel = "bayes-sitar" | "khamis-roche" | "mid-parent" | "mirwald-sherar";
 
 export type TargetSummary = {
   /** Eingestuft als Spätentwickler oder mit eingetragener Verzögerung. */
@@ -17,37 +23,46 @@ export type TargetSummary = {
   reachedPercent: Range | null;
 };
 
+const summaryCache = new WeakMap<GrowthComparisonAthlete, TargetSummary>();
+
 /**
  * Zielgrößen einer Person für den Vergleich, aus derselben Auswertung wie auf
  * ihrer Wachstumsseite. Khamis-Roche rechnet mit dem Kalenderalter und schätzt
  * Spätentwickler eher zu klein, das Entwicklungsalter ist dagegen nur eine
  * Näherung. Mit eingetragener Verzögerung zeigen deshalb beide Werte die Spanne.
+ * Bayes-SITAR rechnet spürbar, daher wird das Ergebnis je Person gemerkt.
  */
 export function summarizeTarget(athlete: GrowthComparisonAthlete): TargetSummary {
+  const cached = summaryCache.get(athlete);
+  if (cached) return cached;
+
   const analysis = buildGrowthAnalysis(athlete, athlete.measurements, athlete.reachTests);
+  const bayes = buildBayesSitarPrediction(athlete, analysis.points);
+  const predictions = [...analysis.predictions, bayes.prediction];
   const rangeOf = (...ids: PredictionModelId[]): Range | null => {
-    const values = analysis.predictions.flatMap(({ id, value }) =>
+    const values = predictions.flatMap(({ id, value }) =>
       ids.includes(id) && value !== null ? [value] : [],
     );
     return values.length > 0 ? [Math.min(...values), Math.max(...values)] : null;
   };
 
   const targets: TargetSummary["targets"] = {
+    "bayes-sitar": rangeOf("bayes-sitar"),
     "khamis-roche": rangeOf("khamis-roche", "khamis-roche-adjusted"),
     "mid-parent": rangeOf("mid-parent"),
     "mirwald-sherar": rangeOf("mirwald-sherar"),
   };
   // Das Entwicklungsalter ist nie das Hauptmodell, es gehört zur Khamis-Roche-Spanne.
-  const primary =
-    analysis.primaryPredictionId === "khamis-roche-adjusted"
-      ? "khamis-roche"
-      : analysis.primaryPredictionId;
+  const primaryId = selectPrimaryPrediction(predictions);
+  const primary = primaryId === "khamis-roche-adjusted" ? "khamis-roche" : primaryId;
   const target = primary ? targets[primary] : null;
   const currentCm = analysis.latest?.height_cm ?? null;
   const percentOf = (height: number, current: number) => Math.min((current / height) * 100, 100);
 
-  return {
-    isLate: analysis.timing?.timing === "late" || (athlete.maturity_delay_years ?? 0) > 0,
+  const summary: TargetSummary = {
+    isLate:
+      summarizeMaturity(analysis, bayes.result).type.timing === "late" ||
+      (athlete.maturity_delay_years ?? 0) > 0,
     currentCm,
     targets,
     primary,
@@ -56,16 +71,23 @@ export function summarizeTarget(athlete: GrowthComparisonAthlete): TargetSummary
         ? [percentOf(target[1], currentCm), percentOf(target[0], currentCm)]
         : null,
   };
+  summaryCache.set(athlete, summary);
+
+  return summary;
 }
 
 /**
  * Modelle, die der Vergleich als Spalten zeigt. Die Elterngröße kommt nur dazu,
- * wenn sie bei jemandem einspringt, weil Khamis-Roche nicht berechenbar ist.
+ * wenn sie bei jemandem einspringt, weil Bayes-SITAR und Khamis-Roche nicht
+ * berechenbar sind, Bayes-SITAR nur, wenn jemand genug Messungen hat.
  */
 export function comparisonModels(summaries: TargetSummary[]): TargetModel[] {
-  return summaries.some((summary) => summary.primary === "mid-parent")
-    ? ["khamis-roche", "mirwald-sherar", "mid-parent"]
-    : ["khamis-roche", "mirwald-sherar"];
+  const models: TargetModel[] = ["khamis-roche", "mirwald-sherar"];
+
+  if (summaries.some((summary) => summary.targets["bayes-sitar"])) models.unshift("bayes-sitar");
+  if (summaries.some((summary) => summary.primary === "mid-parent")) models.push("mid-parent");
+
+  return models;
 }
 
 /** Ganze Zahlen; eine Spanne nur, wenn sich die Grenzen gerundet unterscheiden. */

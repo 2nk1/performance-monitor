@@ -18,6 +18,7 @@ const formatAge = (age: number) => `${age.toFixed(1).replace(".", ",")} J.`;
 const formatCm = (value: number) => `${value.toFixed(1).replace(".", ",")} cm`;
 
 const modelLabels: Record<TargetModel, string> = {
+  "bayes-sitar": "Bayes-SITAR",
   "khamis-roche": "Khamis-Roche",
   "mirwald-sherar": "Mirwald/Sherar",
   "mid-parent": "Elterngröße",

@@ -80,7 +80,7 @@ describe("summarizeTarget", () => {
     );
 
     expect(summary.primary).toBeNull();
-    expect(Object.values(summary.targets)).toEqual([null, null, null]);
+    expect(Object.values(summary.targets)).toEqual([null, null, null, null]);
     expect(formatRange(summary.reachedPercent, " %")).toBe("–");
   });
 
@@ -103,6 +103,34 @@ describe("summarizeTarget", () => {
 
     expect(summary.primary).toBe("mirwald-sherar");
     expect(summary.reachedPercent).not.toBeNull();
+  });
+});
+
+describe("Bayes-SITAR im Vergleich", () => {
+  // Mit 15 noch immer gleichmäßig langsam gewachsen: Der Schub kommt spät.
+  const measured = () =>
+    athlete({
+      birth_date: "2010-06-01",
+      measurements: [138, 142.5, 147, 151.5, 155.5, 159.5].map((height_cm, i) =>
+        measurement({ id: `m${i}`, measured_at: `${2020 + i}-12-01`, height_cm }),
+      ),
+    });
+
+  it("ist mit genug Messungen das Hauptmodell und stuft ein", () => {
+    const summary = summarizeTarget(measured());
+
+    expect(summary.primary).toBe("bayes-sitar");
+    expect(summary.isLate).toBe(true);
+    expect(summary.reachedPercent?.[0]).toBeCloseTo(
+      (159.5 / (summary.targets["bayes-sitar"]?.[0] ?? 1)) * 100,
+    );
+    expect(summary.targets["khamis-roche"]).not.toBeNull();
+  });
+
+  it("bekommt eine Spalte, sobald jemand einen Wert hat", () => {
+    const models = comparisonModels([summarizeTarget(athlete()), summarizeTarget(measured())]);
+
+    expect(models).toEqual(["bayes-sitar", "khamis-roche", "mirwald-sherar"]);
   });
 });
 

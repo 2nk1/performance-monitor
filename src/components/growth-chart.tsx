@@ -25,6 +25,7 @@ import {
   targetHeightLabel,
   type ChartView,
 } from "@/lib/growth/chart-view";
+import type { BayesSitarResult } from "@/lib/growth/bayes-sitar";
 import type { CurveKey } from "@/lib/growth/curve-visibility";
 import { referenceCurve } from "@/lib/growth/percentiles";
 import { KIGGS_MAX_AGE } from "@/lib/growth/reference/kiggs-height";
@@ -42,6 +43,8 @@ type GrowthChartProps = {
   modelTrajectories: GrowthAnalysis["modelTrajectories"];
   /** Verlauf zur Mirwald/Sherar-Zielgröße mit Band. */
   mirwaldCurve: MirwaldCurve | null;
+  /** Bayes-SITAR-Verlauf mit 90-%-Band. */
+  bayesCurve: BayesSitarResult["curve"] | null;
   sex: GrowthSex;
   visible: Set<CurveKey>;
   view: ChartView;
@@ -65,6 +68,7 @@ export function GrowthChart({
   predictions,
   modelTrajectories,
   mirwaldCurve,
+  bayesCurve,
   sex,
   visible,
   view,
@@ -137,10 +141,19 @@ export function GrowthChart({
     });
   }
 
-  const mirwaldErrorBandEnd =
-    curveSets
-      .find((set) => set.id === "mirwald-sherar" && set.band?.kind === "error")
-      ?.ages.at(-1) ?? null;
+  if (visible.has("bayes-sitar") && bayesCurve) {
+    curveSets.push({
+      id: "bayes-sitar",
+      label: labelOf("bayes-sitar"),
+      color: predictionColors["bayes-sitar"],
+      ages: bayesCurve.ages,
+      lines: [{ name: "Verlauf Bayes-SITAR", heights: bayesCurve.heights, dotted: false }],
+      band: { kind: "error", ...bayesCurve.band },
+    });
+  }
+
+  const errorBandEnd = (id: PredictionModelId) =>
+    curveSets.find((set) => set.id === id && set.band?.kind === "error")?.ages.at(-1) ?? null;
 
   const xMin = Math.floor(points[0].age) - 0.5;
   const xMax = Math.max(
@@ -489,11 +502,7 @@ export function GrowthChart({
               <ReferenceArea
                 key={`${prediction.id}-area`}
                 // Mit Verlaufsband öffnet sich der Fehlerbereich erst bis zum Ende der Kurve.
-                x1={
-                  prediction.id === "mirwald-sherar"
-                    ? (mirwaldErrorBandEnd ?? latest.age)
-                    : latest.age
-                }
+                x1={errorBandEnd(prediction.id) ?? latest.age}
                 x2={xMax}
                 y1={prediction.value - prediction.range}
                 y2={prediction.value + prediction.range}

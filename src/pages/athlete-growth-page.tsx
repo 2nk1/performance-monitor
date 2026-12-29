@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CurveToggle } from "@/components/curve-toggle";
 import { GrowthChart } from "@/components/growth-chart";
 import { GrowthJumpChart } from "@/components/growth-jump-chart";
+import { GrowthMaturityTiles } from "@/components/growth-maturity-tiles";
 import { GrowthVelocityChart } from "@/components/growth-velocity-chart";
 import {
   fetchGrowthMeasurementsByParticipant,
@@ -13,7 +14,12 @@ import {
   queryKeys,
 } from "@/lib/data";
 import { formatTestDate } from "@/lib/format";
-import { buildGrowthAnalysis, type GrowthAnalysis } from "@/lib/growth/analysis";
+import {
+  buildGrowthAnalysis,
+  selectPrimaryPrediction,
+  type GrowthAnalysis,
+} from "@/lib/growth/analysis";
+import { buildBayesSitarPrediction } from "@/lib/growth/bayes-sitar-prediction";
 import { predictionColors } from "@/lib/growth/colors";
 import {
   parseChartView,
@@ -30,9 +36,8 @@ import {
 } from "@/lib/growth/curve-visibility";
 import { buildJumpSeries } from "@/lib/growth/jump";
 import { armSpanRatio } from "@/lib/growth/proportions";
-import { PHV_TIMING_THRESHOLDS, timingLabels } from "@/lib/growth/timing";
+import { summarizeMaturity } from "@/lib/growth/maturity-summary";
 import { hasVelocityChart } from "@/lib/growth/velocity";
-import type { GrowthSex } from "@/lib/types";
 import { NotFoundPage } from "@/pages/not-found-page";
 
 const formatNumber = (value: number, decimals = 1) =>
@@ -40,40 +45,6 @@ const formatNumber = (value: number, decimals = 1) =>
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-
-/** Eine kurze Zeile unter dem Entwicklungstyp. */
-function timingSummary(timing: GrowthAnalysis["timing"], analysis: GrowthAnalysis): string {
-  if (!timing) {
-    return analysis.phvEstimate
-      ? `Schub laut Moore ca. ${formatNumber(analysis.phvEstimate.age)} J.`
-      : "Noch kein Schub in Sicht";
-  }
-
-  switch (timing.source) {
-    case "manual":
-      return "Festgelegt";
-    case "observed":
-      return `Gipfel bei ${formatNumber(timing.phvAge ?? 0)} J.`;
-    case "presumed":
-      return "Angenommen";
-  }
-}
-
-/** Ausführlichere Erklärung, nur als Tooltip. */
-function timingTooltip(timing: GrowthAnalysis["timing"], sex: GrowthSex): string {
-  if (!timing) {
-    return "Keine Einstufung ohne beobachteten Gipfel. Die Moore-Schätzung ist vor der Pubertät unsicher (±0,5 Jahre) und bei Spätentwicklern zu früh.";
-  }
-
-  switch (timing.source) {
-    case "manual":
-      return "Im Profil festgelegt, überschreibt die Automatik.";
-    case "observed":
-      return "Aus dem beobachteten Gipfel der Wachstumsrate.";
-    case "presumed":
-      return `Älter als die Spät-Grenze (${formatNumber(PHV_TIMING_THRESHOLDS[sex].late)} J.) und noch kein Schub sichtbar. Ein sehr flacher Schub könnte im Messrauschen untergehen.`;
-  }
-}
 
 /**
  * Hinweise unter dem Geschwindigkeitsdiagramm. Ohne Diagramm keine: Dann
@@ -108,6 +79,9 @@ function VelocityNotes({ analysis }: { analysis: GrowthAnalysis }) {
   ) : null;
 }
 
+/** Reihenfolge der Zielgrößen-Kacheln, wie die Spalten im Vergleich. */
+const TILE_ORDER: CurveKey[] = ["bayes-sitar", "khamis-roche", "mirwald-sherar", "mid-parent"];
+
 type PredictionTileProps = {
   prediction: GrowthAnalysis["predictions"][number];
   analysis: GrowthAnalysis;
@@ -129,6 +103,12 @@ function PredictionTile({
 }: PredictionTileProps) {
   const color = predictionColors[prediction.id];
   const isKhamisRoche = prediction.id === "khamis-roche";
+  // Bei Khamis-Roche zählt ein eingetragenes Entwicklungsalter mit.
+  const percentReached = isKhamisRoche
+    ? analysis.percentOfTarget
+    : prediction.value !== null && analysis.latest
+      ? Math.min((analysis.latest.height_cm / prediction.value) * 100, 100)
+      : null;
   const stale =
     prediction.basisDate && prediction.basisDate !== analysis.latest?.measured_at
       ? prediction.basisDate
@@ -145,7 +125,7 @@ function PredictionTile({
           {isPrimary ? (
             <span
               className="rounded-full border border-card-border px-2 py-0.5 text-[11px] text-foreground/70"
-              title="Verlässlichste berechenbare Quelle (Khamis-Roche vor Elterngröße vor Mirwald/Sherar). Die Typ-Verläufe enden bei dieser Zielgröße."
+              title="Verlässlichste berechenbare Quelle (Bayes-SITAR vor Khamis-Roche vor Elterngröße vor Mirwald/Sherar)."
             >
               Hauptquelle
             </span>
@@ -184,16 +164,16 @@ function PredictionTile({
         </p>
       ) : null}
 
-      {isKhamisRoche && analysis.percentOfTarget !== null ? (
+      {isPrimary && percentReached !== null ? (
         <p
           className="mt-1 text-sm text-foreground/60"
           title={
-            adjusted?.value != null
+            isKhamisRoche && adjusted?.value != null
               ? "Aktuelle Größe in % der Zielgröße mit Entwicklungsalter"
               : "Aktuelle Größe in % der Zielgröße"
           }
         >
-          {formatNumber(analysis.percentOfTarget)} % erreicht
+          {formatNumber(percentReached)} % erreicht
         </p>
       ) : null}
 
@@ -266,6 +246,22 @@ export function AthleteGrowthPage() {
     [profileQuery.data, measurementsQuery.data, testsQuery.data],
   );
 
+  const bayes = useMemo(
+    () =>
+      profileQuery.data && analysis
+        ? buildBayesSitarPrediction(profileQuery.data, analysis.points)
+        : null,
+    [profileQuery.data, analysis],
+  );
+  const predictions = analysis && bayes ? [...analysis.predictions, bayes.prediction] : [];
+  // Die Variante mit Entwicklungsalter steht in der Khamis-Roche-Kachel.
+  const tilePredictions = TILE_ORDER.flatMap(
+    (key) => predictions.find((prediction) => prediction.id === key) ?? [],
+  );
+  const availablePredictions = tilePredictions.filter(({ value }) => value !== null);
+  const missingPredictions = tilePredictions.filter(({ value }) => value === null);
+  const maturity = analysis ? summarizeMaturity(analysis, bayes?.result ?? null) : null;
+
   const jumpPoints = useMemo(
     () =>
       profileQuery.data && testsQuery.data
@@ -304,7 +300,7 @@ export function AthleteGrowthPage() {
 
   // Welche Kurven im Diagramm stehen, liegt in der URL: per Link teilbar, mit Zurück-Taste
   // erreichbar. Ohne Parameter gilt der Standard (Hauptprognose und Typ-Verläufe).
-  const primaryId = analysis?.primaryPredictionId ?? null;
+  const primaryId = selectPrimaryPrediction(predictions);
   const visibleCurves = parseVisibleCurves(searchParams.get(CURVES_PARAM), primaryId);
   const setParam = (name: string, value: string | null) => {
     setSearchParams(
@@ -367,7 +363,7 @@ export function AthleteGrowthPage() {
         </div>
       </header>
 
-      {!profile || !analysis ? (
+      {!profile || !analysis || !maturity ? (
         <div className="max-w-xl rounded-xl border border-card-border bg-card p-6 text-sm">
           <p className="font-medium">Noch kein Wachstumsprofil vorhanden.</p>
           <p className="mt-2 text-foreground/60">
@@ -385,48 +381,49 @@ export function AthleteGrowthPage() {
         <>
           <section className="mb-8">
             <h2 className="mb-3 text-sm font-medium text-foreground/60">Zielgröße</h2>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              {analysis.predictions
-                .filter((prediction) => prediction.id !== "khamis-roche-adjusted")
-                .map((prediction) => (
-                  <PredictionTile
-                    key={prediction.id}
-                    prediction={prediction}
-                    analysis={analysis}
-                    adjusted={prediction.id === "khamis-roche" ? adjustedPrediction : null}
-                    isPrimary={prediction.id === analysis.primaryPredictionId}
-                    checked={visibleCurves.has(prediction.id as CurveKey)}
-                    onToggle={(on) => toggleCurve(prediction.id as CurveKey, on)}
-                  />
-                ))}
-
-              <div
-                className="rounded-xl border border-card-border bg-card p-5"
-                title={timingTooltip(analysis.timing, profile.sex)}
-              >
-                <p className="text-sm text-foreground/60">Entwicklungstyp</p>
-                <p className="mt-2 text-xl font-semibold break-words">
-                  {analysis.timing ? timingLabels[analysis.timing.timing] : "Noch nicht einstufbar"}
-                </p>
-                <p className="mt-1 text-sm text-foreground/60">
-                  {timingSummary(analysis.timing, analysis)}
-                </p>
-                {analysis.growthVelocity !== null ? (
-                  <p className="mt-1 text-sm text-foreground/60">
-                    {formatNumber(analysis.growthVelocity)} cm/Jahr
-                  </p>
-                ) : null}
-              </div>
+            <div
+              className={`grid gap-4 md:grid-cols-2 ${availablePredictions.length > 3 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}
+            >
+              {availablePredictions.map((prediction) => (
+                <PredictionTile
+                  key={prediction.id}
+                  prediction={prediction}
+                  analysis={analysis}
+                  adjusted={prediction.id === "khamis-roche" ? adjustedPrediction : null}
+                  isPrimary={prediction.id === primaryId}
+                  checked={visibleCurves.has(prediction.id as CurveKey)}
+                  onToggle={(on) => toggleCurve(prediction.id as CurveKey, on)}
+                />
+              ))}
             </div>
+            {missingPredictions.length > 0 ? (
+              <p className="mt-3 text-xs text-foreground/50">
+                Nicht berechenbar:{" "}
+                {missingPredictions
+                  .map(({ label, missing }) => `${label} (es fehlt ${missing.join(", ")})`)
+                  .join(" · ")}
+              </p>
+            ) : null}
+          </section>
+
+          <section className="mb-8">
+            <h2 className="mb-3 text-sm font-medium text-foreground/60">Entwicklung</h2>
+            <GrowthMaturityTiles
+              summary={maturity}
+              analysis={analysis}
+              bayes={bayes?.result ?? null}
+              sex={profile.sex}
+            />
           </section>
 
           <section className="mb-10">
             <h2 className="mb-4 text-lg font-semibold">Wachstumskurve</h2>
             <GrowthChart
               points={analysis.points}
-              predictions={analysis.predictions}
+              predictions={predictions}
               modelTrajectories={analysis.modelTrajectories}
               mirwaldCurve={analysis.mirwaldCurve}
+              bayesCurve={bayes?.result?.curve ?? null}
               sex={profile.sex}
               visible={visibleCurves}
               view={chartView}
@@ -455,10 +452,7 @@ export function AthleteGrowthPage() {
               <GrowthJumpChart
                 points={jumpPoints}
                 peakAge={analysis.peak.age}
-                estimatedPeakAge={
-                  // Moore liegt bei Spätentwicklern systematisch zu früh, dann lieber keine Markierung.
-                  analysis.timing?.timing === "late" ? null : (analysis.phvEstimate?.age ?? null)
-                }
+                estimate={maturity.spurt?.source === "observed" ? null : maturity.spurt}
               />
               <p className="mt-3 text-xs text-foreground/50">
                 Sprunghöhe aus den Leistungstests (Sprungreichhöhe minus Reichhöhe). Rund um den
