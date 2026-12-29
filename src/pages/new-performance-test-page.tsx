@@ -34,6 +34,8 @@ export function NewPerformanceTestPage() {
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       await queryClient.invalidateQueries({ queryKey: queryKeys.comparison });
+      // Reichhöhen bestimmen bei wenigen Größenmessungen den Entwicklungstyp mit.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.growthComparison });
       if (id) {
         navigate(`/athletes/${id}`);
       }

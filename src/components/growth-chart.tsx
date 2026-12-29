@@ -17,8 +17,14 @@ import type {
   PredictionModelId,
   TrajectoryModel,
 } from "@/lib/growth/analysis";
+import { SvgExportButton } from "@/components/svg-export-button";
 import { buildChartSvg, downloadSvg, type LegendEntry } from "@/lib/chart-export";
-import { measurementAxes, serializeChartView, type ChartView } from "@/lib/growth/chart-view";
+import {
+  measurementAxes,
+  serializeChartView,
+  targetHeightLabel,
+  type ChartView,
+} from "@/lib/growth/chart-view";
 import type { CurveKey } from "@/lib/growth/curve-visibility";
 import { referenceCurve } from "@/lib/growth/percentiles";
 import { KIGGS_MAX_AGE } from "@/lib/growth/reference/kiggs-height";
@@ -278,18 +284,18 @@ export function GrowthChart({
     });
   }
 
+  const targetEntry = (prediction: (typeof available)[number], label: string): LegendEntry => ({
+    id: prediction.id,
+    kind: "line",
+    color: predictionColors[prediction.id],
+    label,
+    dash: "6 4",
+    width: 2,
+  });
+
   available
     .filter((prediction) => heightInView(prediction.value))
-    .forEach((prediction) =>
-      legend.push({
-        id: prediction.id,
-        kind: "line",
-        color: predictionColors[prediction.id],
-        label: `Zielgröße ${prediction.label}`,
-        dash: "6 4",
-        width: 2,
-      }),
-    );
+    .forEach((prediction) => legend.push(targetEntry(prediction, `Zielgröße ${prediction.label}`)));
 
   if (curvesInView.length > 0) {
     legend.push({
@@ -323,11 +329,32 @@ export function GrowthChart({
 
   const exportSvg = () => {
     const chart = chartRef.current?.querySelector("svg");
+    // In der Datei fehlen die Kacheln: Die wichtigste Zielgröße steht groß im
+    // Diagramm, weitere mit Wert in der Legende.
+    // Mit gesetzter Entwicklungsverzögerung zählt wie in der Analyse die Zielgröße
+    // mit Entwicklungsalter.
+    const mainTarget =
+      available.find((prediction) => prediction.id === "khamis-roche-adjusted") ?? available[0];
+    const otherTargets = available.filter((prediction) => prediction !== mainTarget);
+    const targets = otherTargets.map((prediction) =>
+      targetEntry(prediction, targetHeightLabel(prediction.label, prediction.value)),
+    );
+    const targetIds = new Set(targets.map((entry) => entry.id));
+    const exportLegend = [...legend.filter((entry) => !targetIds.has(entry.id)), ...targets];
 
     if (chart) {
       // Ohne Namen der Person: Die Datei wird leicht weitergegeben.
       downloadSvg(
-        buildChartSvg(chart, legend),
+        buildChartSvg(chart, {
+          legend: exportLegend,
+          headline: mainTarget
+            ? {
+                title: `Zielgröße ${formatCm(mainTarget.value)}`,
+                detail: `${mainTarget.label}${mainTarget.range ? ` ± ${formatCm(mainTarget.range)}` : ""}`,
+                color: predictionColors[mainTarget.id],
+              }
+            : null,
+        }),
         `wachstumskurve-${serializeChartView(view) ?? "gesamt"}.svg`,
       );
     }
@@ -348,15 +375,7 @@ export function GrowthChart({
             Messzeitraum
           </ViewButton>
         </div>
-        <button
-          type="button"
-          onClick={exportSvg}
-          title="Aktuelle Ansicht als SVG-Datei herunterladen"
-          aria-label="Wachstumskurve als SVG herunterladen"
-          className="min-h-10 rounded-lg border border-card-border px-3 text-sm font-medium hover:bg-sage/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          SVG
-        </button>
+        <SvgExportButton onClick={exportSvg} description="Wachstumskurve als SVG herunterladen" />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-foreground/70">

@@ -293,26 +293,32 @@ export async function fetchGrowthMeasurement(
 
 /**
  * Alle aktiven Personen mit Wachstumsprofil samt ihrer Größenmessungen, für
- * die Wachstumskurven-Überlagerung unter `/compare/growth`. Zwei Abfragen
+ * die Wachstumskurven-Überlagerung unter `/compare/growth`. Drei Abfragen
  * statt eines Embeds, aus demselben Grund wie bei `fetchComparisonTests`
  * (keine Relationship-Metadaten in `database.types.ts`) – und weil die
  * Messungen ohnehin nach Person gruppiert werden müssen.
  */
 export async function fetchGrowthComparison(): Promise<GrowthComparisonAthlete[]> {
-  type ProfileRow = Pick<GrowthProfile, "participant_id" | "sex"> & {
+  type ProfileRow = Omit<GrowthProfile, "birth_date"> & {
     participants: Pick<
       Participant,
       "id" | "name" | "birth_year" | "birth_date" | "participant_type" | "active"
     >;
   };
 
-  const [profilesResult, measurementsResult] = await Promise.all([
+  const [profilesResult, measurementsResult, testsResult] = await Promise.all([
     supabase
       .from("growth_profiles")
       .select<string, ProfileRow>(
         `
         participant_id,
         sex,
+        mother_height_cm,
+        father_height_cm,
+        maturity_override,
+        maturity_delay_years,
+        created_at,
+        updated_at,
         participants!inner (
           id,
           name,
@@ -326,24 +332,35 @@ export async function fetchGrowthComparison(): Promise<GrowthComparisonAthlete[]
       .eq("participants.active", true),
     supabase
       .from("growth_measurements")
-      .select("participant_id, measured_at, height_cm")
+      .select(GROWTH_MEASUREMENT_COLUMNS)
       .order("measured_at", { ascending: true }),
+    supabase
+      .from("performance_tests")
+      .select("participant_id, test_date, reach_height_cm")
+      .not("reach_height_cm", "is", null)
+      .order("test_date", { ascending: true }),
   ]);
 
-  if (profilesResult.error || measurementsResult.error) {
-    throw new Error(
-      `Wachstumsdaten konnten nicht geladen werden: ${
-        profilesResult.error?.message ?? measurementsResult.error?.message
-      }`,
-    );
+  const error = profilesResult.error ?? measurementsResult.error ?? testsResult.error;
+
+  if (error) {
+    throw new Error(`Wachstumsdaten konnten nicht geladen werden: ${error.message}`);
   }
 
   const measurementsByParticipant = new Map<string, GrowthComparisonAthlete["measurements"]>();
 
   for (const row of measurementsResult.data ?? []) {
     const list = measurementsByParticipant.get(row.participant_id) ?? [];
-    list.push({ measured_at: row.measured_at, height_cm: row.height_cm });
+    list.push(row);
     measurementsByParticipant.set(row.participant_id, list);
+  }
+
+  const testsByParticipant = new Map<string, GrowthComparisonAthlete["reachTests"]>();
+
+  for (const { participant_id, ...test } of testsResult.data ?? []) {
+    const list = testsByParticipant.get(participant_id) ?? [];
+    list.push(test);
+    testsByParticipant.set(participant_id, list);
   }
 
   return (profilesResult.data ?? [])
@@ -351,14 +368,15 @@ export async function fetchGrowthComparison(): Promise<GrowthComparisonAthlete[]
       (row): row is typeof row & { participants: { birth_date: string } } =>
         !!row.participants?.birth_date,
     )
-    .map((row) => ({
-      id: row.participant_id,
-      name: row.participants.name,
-      birth_year: row.participants.birth_year,
-      participant_type: row.participants.participant_type,
-      sex: row.sex,
-      birth_date: row.participants.birth_date,
-      measurements: measurementsByParticipant.get(row.participant_id) ?? [],
+    .map(({ participants, ...profile }) => ({
+      ...profile,
+      id: profile.participant_id,
+      name: participants.name,
+      birth_year: participants.birth_year,
+      participant_type: participants.participant_type,
+      birth_date: participants.birth_date,
+      measurements: measurementsByParticipant.get(profile.participant_id) ?? [],
+      reachTests: testsByParticipant.get(profile.participant_id) ?? [],
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
 }
