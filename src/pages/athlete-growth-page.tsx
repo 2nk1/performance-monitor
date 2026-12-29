@@ -79,6 +79,9 @@ function VelocityNotes({ analysis }: { analysis: GrowthAnalysis }) {
   ) : null;
 }
 
+/** Reihenfolge der Zielgrößen-Kacheln, wie die Spalten im Vergleich. */
+const TILE_ORDER: CurveKey[] = ["bayes-sitar", "khamis-roche", "mirwald-sherar", "mid-parent"];
+
 type PredictionTileProps = {
   prediction: GrowthAnalysis["predictions"][number];
   analysis: GrowthAnalysis;
@@ -252,7 +255,9 @@ export function AthleteGrowthPage() {
   );
   const predictions = analysis && bayes ? [...analysis.predictions, bayes.prediction] : [];
   // Die Variante mit Entwicklungsalter steht in der Khamis-Roche-Kachel.
-  const tilePredictions = predictions.filter(({ id }) => id !== "khamis-roche-adjusted");
+  const tilePredictions = TILE_ORDER.flatMap(
+    (key) => predictions.find((prediction) => prediction.id === key) ?? [],
+  );
   const availablePredictions = tilePredictions.filter(({ value }) => value !== null);
   const missingPredictions = tilePredictions.filter(({ value }) => value === null);
   const maturity = analysis ? summarizeMaturity(analysis, bayes?.result ?? null) : null;
