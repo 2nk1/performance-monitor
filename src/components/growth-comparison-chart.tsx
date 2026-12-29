@@ -5,12 +5,23 @@ import { SvgExportButton } from "@/components/svg-export-button";
 import { buildChartSvg, downloadSvg, type ChartTable, type LegendEntry } from "@/lib/chart-export";
 import { NEUTRAL_REFERENCE_COLOR, referenceBandColors } from "@/lib/growth/colors";
 import { bandKey, medianKey, sexLabels, type GrowthComparisonData } from "@/lib/growth/comparison";
-import { formatRange, summarizeTarget } from "@/lib/growth/target-summary";
+import {
+  comparisonModels,
+  formatRange,
+  summarizeTarget,
+  type TargetModel,
+} from "@/lib/growth/target-summary";
 import { getSeriesColor } from "@/lib/series-colors";
 import type { GrowthSex } from "@/lib/types";
 
 const formatAge = (age: number) => `${age.toFixed(1).replace(".", ",")} J.`;
 const formatCm = (value: number) => `${value.toFixed(1).replace(".", ",")} cm`;
+
+const modelLabels: Record<TargetModel, string> = {
+  "khamis-roche": "Khamis-Roche",
+  "mirwald-sherar": "Mirwald/Sherar",
+  "mid-parent": "Elterngröße",
+};
 
 type GrowthComparisonChartProps = {
   data: GrowthComparisonData;
@@ -38,31 +49,32 @@ export function GrowthComparisonChart({ data }: GrowthComparisonChartProps) {
   const bandLabel = (sex: GrowthSex) =>
     mixed ? `KiGGS P3 bis P97 ${sexLabels[sex]}` : "KiGGS P3 bis P97";
 
-  const table = useMemo<ChartTable>(
-    () => ({
-      columns: ["Name", "Jetzt (cm)", "Zielgröße (cm)", "Erreicht"],
-      strongValue: 1,
+  const table = useMemo<ChartTable>(() => {
+    const summaries = series.map(({ athlete }) => summarizeTarget(athlete));
+    const models = comparisonModels(summaries);
+
+    return {
+      columns: ["Name", "Jetzt (cm)", ...models.map((id) => `${modelLabels[id]} (cm)`), "Erreicht"],
       rows: series.map(({ athlete }, index) => {
-        const summary = summarizeTarget(athlete);
-        const { currentCm } = summary;
+        const { currentCm, isLate, primary, reachedPercent, targets } = summaries[index];
 
         return {
           id: athlete.id,
           name: mixed ? `${athlete.name} (${athlete.sex === "male" ? "m" : "w"})` : athlete.name,
-          tag: summary.isLate ? "Späti" : undefined,
+          tag: isLate ? "Späti" : undefined,
           color: getSeriesColor(index),
           dash: athlete.participant_type === "reference" ? "6 4" : undefined,
           values: [
             formatRange(currentCm === null ? null : [currentCm, currentCm]),
-            formatRange(summary.targetCm),
-            formatRange(summary.reachedPercent, " %"),
+            ...models.map((id) => formatRange(targets[id])),
+            formatRange(reachedPercent, " %"),
           ],
-          hint: summary.source ?? undefined,
+          // Fett ist die Zielgröße, auf die sich „Erreicht“ bezieht.
+          strongValue: primary ? models.indexOf(primary) + 1 : undefined,
         };
       }),
-    }),
-    [series, mixed],
-  );
+    };
+  }, [series, mixed]);
 
   const exportSvg = () => {
     const chart = chartRef.current?.querySelector("svg");
