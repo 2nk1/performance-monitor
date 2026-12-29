@@ -16,6 +16,12 @@ import { formatTestDate } from "@/lib/format";
 import { buildGrowthAnalysis, type GrowthAnalysis } from "@/lib/growth/analysis";
 import { predictionColors } from "@/lib/growth/colors";
 import {
+  parseChartView,
+  serializeChartView,
+  VIEW_PARAM,
+  type ChartView,
+} from "@/lib/growth/chart-view";
+import {
   CURVES_PARAM,
   parseVisibleCurves,
   serializeVisibleCurves,
@@ -300,21 +306,24 @@ export function AthleteGrowthPage() {
   // erreichbar. Ohne Parameter gilt der Standard (Hauptprognose und Typ-Verläufe).
   const primaryId = analysis?.primaryPredictionId ?? null;
   const visibleCurves = parseVisibleCurves(searchParams.get(CURVES_PARAM), primaryId);
-  const toggleCurve = (key: CurveKey, on: boolean) => {
-    const value = serializeVisibleCurves(withCurve(visibleCurves, key, on), primaryId);
+  const setParam = (name: string, value: string | null) => {
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
         if (value === null) {
-          next.delete(CURVES_PARAM);
+          next.delete(name);
         } else {
-          next.set(CURVES_PARAM, value);
+          next.set(name, value);
         }
         return next;
       },
       { replace: true },
     );
   };
+  const toggleCurve = (key: CurveKey, on: boolean) =>
+    setParam(CURVES_PARAM, serializeVisibleCurves(withCurve(visibleCurves, key, on), primaryId));
+  const chartView = parseChartView(searchParams.get(VIEW_PARAM));
+  const changeChartView = (view: ChartView) => setParam(VIEW_PARAM, serializeChartView(view));
 
   return (
     <>
@@ -420,6 +429,8 @@ export function AthleteGrowthPage() {
               mirwaldCurve={analysis.mirwaldCurve}
               sex={profile.sex}
               visible={visibleCurves}
+              view={chartView}
+              onViewChange={changeChartView}
             />
           </section>
 
