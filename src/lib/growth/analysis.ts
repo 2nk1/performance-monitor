@@ -14,7 +14,12 @@ import {
 } from "@/lib/growth/mirwald-sherar";
 import { ageInYears } from "@/lib/growth/age";
 import { buildReachSamples, type ReachTest } from "@/lib/growth/reach";
-import { PHV_TIMING_THRESHOLDS, classifyPhvTiming, timingLabels } from "@/lib/growth/timing";
+import {
+  PHV_MIN_PLAUSIBLE_AGE,
+  PHV_TIMING_THRESHOLDS,
+  classifyPhvTiming,
+  timingLabels,
+} from "@/lib/growth/timing";
 import {
   buildMirwaldCurve,
   buildTypeTrajectories,
@@ -24,6 +29,7 @@ import {
 import {
   buildVelocitySeries,
   detectPeak,
+  rejectImplausiblePeak,
   type PeakResult,
   type VelocityPoint,
 } from "@/lib/growth/velocity";
@@ -361,6 +367,8 @@ export function buildGrowthAnalysis(
     }
   }
 
+  peak = rejectImplausiblePeak(peak, PHV_MIN_PLAUSIBLE_AGE[sex]);
+
   const growthVelocity = velocity.at(-1)?.velocity ?? null;
 
   let timing: TimingAssessment | null = null;
@@ -378,7 +386,12 @@ export function buildGrowthAnalysis(
   const msBasis = latest;
   const formatYears = (years: number) => years.toFixed(1).replace(".", ",").replace("-", "−");
   const spurtAhead =
-    peak.status === "pending" && peak.reason !== "no-rise" && peak.reason !== "no-drop";
+    peak.status === "pending" &&
+    peak.reason !== "no-rise" &&
+    peak.reason !== "no-drop" &&
+    peak.reason !== "implausible";
+  // Die Reichhöhe ist zu ungenau (Technik, Messung), um daraus eine Zielgröße abzuleiten.
+  const peakFromReach = peak.status === "confirmed" && velocitySource.kind === "reach";
   let ms: MirwaldSherarResult | null = null;
   let msBasisText: string | null = null;
   let msBasisLabel: string | null = null;
@@ -390,7 +403,7 @@ export function buildGrowthAnalysis(
     const base = { sex, age: msBasis.age, heightCm: msBasis.height_cm };
     const manual = profile.maturity_override;
 
-    if (peak.status === "confirmed" && peak.age !== null) {
+    if (peak.status === "confirmed" && peak.age !== null && !peakFromReach) {
       ms = predictFromOffset({
         ...base,
         offsetYears: msBasis.age - peak.age,
@@ -399,7 +412,7 @@ export function buildGrowthAnalysis(
       });
       msBasisText = `Schub bei ${formatYears(peak.age)} J. beobachtet, ${timingLabels[ms.group]}`;
       msBasisLabel = "Schub beobachtet";
-    } else if (manual || timing?.source === "presumed") {
+    } else if (!peakFromReach && (manual || timing?.source === "presumed")) {
       const group = manual ?? timing?.timing ?? "late";
       // Ohne bestätigten Gipfel liegt der Schub noch vor dem Kind oder läuft gerade.
       const offsetYears = Math.min(msBasis.age - SHERAR_GROUP_PHV_AGE[sex][group], 0);
@@ -418,6 +431,7 @@ export function buildGrowthAnalysis(
           ...fullBase,
           sittingHeightCm: full.sitting_height_cm,
           weightKg: full.weight_kg,
+          groupOverride: manual,
         });
         // Zeigen die Messungen noch keinen Schub, kann er nicht schon vorbei sein.
         ms = spurtAhead

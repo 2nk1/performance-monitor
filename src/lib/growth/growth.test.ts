@@ -590,6 +590,77 @@ describe("peak from standing reach when heights are missing", () => {
   });
 });
 
+describe("implausible peaks and peaks from standing reach do not set the target height", () => {
+  const profile: GrowthProfile = {
+    ...boyProfile,
+    birth_date: "2015-04-10",
+    mother_height_cm: null,
+    father_height_cm: null,
+  };
+  // Wenige Größenmessungen ab 8 Jahren, daher Rückfall auf die Reichhöhe
+  const heights = [
+    measurement({ measured_at: "2022-10-24", height_cm: 135.2, weight_kg: 26 }),
+    measurement({ measured_at: "2025-01-06", height_cm: 152, weight_kg: 34.7 }),
+    measurement({ measured_at: "2025-04-29", height_cm: 154.8, weight_kg: 36 }),
+    measurement({ measured_at: "2026-06-01", height_cm: 162.5, weight_kg: 42.5 }),
+    measurement({
+      measured_at: "2026-12-29",
+      height_cm: 164.3,
+      weight_kg: 44.8,
+      sitting_height_cm: 84.4,
+    }),
+  ];
+  const reach = (rows: [string, number][]) =>
+    rows.map(([test_date, reach_height_cm]) => ({ test_date, reach_height_cm }));
+  // Höchste Rate der Reichhöhe um 9,7 Jahre
+  const earlyReach = reach([
+    ["2023-10-01", 188],
+    ["2024-04-01", 191],
+    ["2024-10-01", 195],
+    ["2025-04-01", 202],
+    ["2025-10-01", 206],
+    ["2026-04-01", 209],
+    ["2026-12-01", 211],
+  ]);
+  const mirwald = (analysis: ReturnType<typeof buildGrowthAnalysis>) =>
+    analysis.predictions.find((x) => x.id === "mirwald-sherar");
+
+  it("rejects a boy's peak before 11 and falls back to the Mirwald estimate", () => {
+    const analysis = buildGrowthAnalysis(profile, heights, earlyReach);
+
+    expect(analysis.velocitySource.kind).toBe("reach");
+    expect(analysis.peak).toMatchObject({ status: "pending", reason: "implausible", age: null });
+    expect(analysis.peak.highestAge).toBeLessThan(11);
+    expect(analysis.timing).toBeNull();
+    expect(mirwald(analysis)).toMatchObject({ basisLabel: "Schub geschätzt", range: null });
+    expect(mirwald(analysis)?.value).toBeCloseTo(193.3, 0);
+  });
+
+  it("shows a plausible peak from reach but does not base the target height on it", () => {
+    const tests = spurtMeasurements(13.8, 9, 17).map((m) => ({
+      test_date: m.measured_at,
+      reach_height_cm: Math.round(m.height_cm / 0.76),
+    }));
+    const single = { ...spurtMeasurements(13.8, 9, 17)[8], weight_kg: 50, sitting_height_cm: 80 };
+
+    for (const maturity_override of [null, "late"] as const) {
+      const analysis = buildGrowthAnalysis(spurtProfile({ maturity_override }), [single], tests);
+
+      expect(analysis.peak.status).toBe("confirmed");
+      expect(mirwald(analysis)?.basisLabel).toBe("Schub geschätzt");
+      if (maturity_override) {
+        expect(mirwald(analysis)?.description).toContain("Spätentwickler");
+      }
+    }
+  });
+
+  it("still uses a plausible peak from height measurements", () => {
+    const analysis = buildGrowthAnalysis(spurtProfile(), spurtMeasurements(11.9, 8.5, 15));
+
+    expect(mirwald(analysis)?.basisLabel).toBe("Schub beobachtet");
+  });
+});
+
 describe("hasVelocityChart", () => {
   const point = (age: number): VelocityPoint => ({
     age,

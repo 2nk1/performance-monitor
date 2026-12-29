@@ -120,8 +120,10 @@ export type PeakResult = {
    * no-spurt: Geschwindigkeit blieb durchweg unter der Schwelle, es ist noch kein Schub zu sehen.
    * rising: der höchste Wert liegt bei den letzten Messungen.
    * no-rise / no-drop: Anstieg bzw. Abfall wurden nicht beobachtet.
+   * implausible: Gipfel gefunden, aber zu früh für einen Wachstumsschub.
    */
-  reason: "confirmed" | "insufficient" | "no-spurt" | "rising" | "no-rise" | "no-drop";
+  reason:
+    "confirmed" | "insufficient" | "no-spurt" | "rising" | "no-rise" | "no-drop" | "implausible";
   /** Alter beim höchsten beobachteten Wert (Intervallmitte), auch wenn er noch nicht bestätigt ist. */
   highestAge: number | null;
   /** Alter beim Gipfel (Intervallmitte), nur bei `confirmed`. */
@@ -215,5 +217,23 @@ export function detectPeak(series: VelocityPoint[]): PeakResult {
     age: peak.age,
     velocity: peak.smoothed,
     note: "Gipfel beobachtet.",
+  };
+}
+
+/** Verwirft einen bestätigten Gipfel, der für einen Wachstumsschub zu früh liegt. */
+export function rejectImplausiblePeak(peak: PeakResult, minAge: number): PeakResult {
+  if (peak.status !== "confirmed" || peak.age === null || peak.age >= minAge) {
+    return peak;
+  }
+
+  const age = peak.age.toFixed(1).replace(".", ",");
+
+  return {
+    status: "pending",
+    reason: "implausible",
+    highestAge: peak.age,
+    age: null,
+    velocity: null,
+    note: `Höchster Wert bei ${age} J. ist für einen Wachstumsschub unplausibel früh und wird nicht gewertet.`,
   };
 }

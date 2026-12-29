@@ -14,6 +14,13 @@ export const PHV_TIMING_THRESHOLDS: Record<GrowthSex, { early: number; late: num
   female: { early: 10.9, late: 12.9 },
 };
 
+/**
+ * Untergrenze für ein plausibles Schubalter, rund 3 Standardabweichungen (je etwa 1 Jahr) unter
+ * dem Mittel von knapp 14 (Jungen) bzw. 12 Jahren (Mädchen). Pragmatische Grenze, kein
+ * veröffentlichter Grenzwert: Ein früherer Gipfel ist fast immer Messrauschen.
+ */
+export const PHV_MIN_PLAUSIBLE_AGE: Record<GrowthSex, number> = { male: 11, female: 9 };
+
 export const timingLabels: Record<GrowthMaturity, string> = {
   early: "Frühentwickler",
   average: "Normal entwickelt",
