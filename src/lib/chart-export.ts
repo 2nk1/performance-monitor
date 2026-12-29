@@ -11,6 +11,9 @@ export type LegendEntry = { id: string; label: string; color: string } & (
   | { kind: "band"; opacity: number }
 );
 
+/** Hervorgehobener Text oben links im Diagramm; dort ist bei Wachstumskurven Platz. */
+export type ChartHeadline = { title: string; detail: string; color: string };
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const PADDING = 20;
 const FONT_SIZE = 14;
@@ -97,11 +100,47 @@ function legendSymbol(entry: LegendEntry): SVGElement[] {
   ];
 }
 
+function headlineText(chart: SVGSVGElement, headline: ChartHeadline): SVGElement[] {
+  const plot = chart.querySelector<SVGGElement>(".recharts-cartesian-grid")?.getBBox();
+  const x = (plot?.x ?? 0) + 10;
+  const y = plot?.y ?? 0;
+
+  return [
+    { content: headline.title, offset: 22, size: 17, weight: 600, fill: headline.color },
+    {
+      content: headline.detail,
+      offset: 39,
+      size: 12,
+      weight: 400,
+      fill: "var(--color-foreground)",
+    },
+  ].map(({ content, offset, size, weight, fill }) => {
+    const text = svgElement("text", {
+      x,
+      y: y + offset,
+      "font-size": size,
+      "font-weight": weight,
+      fill,
+      // Heller Rand, damit Gitter und Kurven den Text nicht durchschneiden.
+      stroke: "var(--color-card)",
+      "stroke-width": 4,
+      "stroke-linejoin": "round",
+      "paint-order": "stroke",
+    });
+    text.textContent = content;
+    return text;
+  });
+}
+
 /**
  * Baut aus dem angezeigten Diagramm eine eigenständige SVG-Datei: mit Legende
  * und weißem Hintergrund, und mit festen Farben statt der CSS-Variablen der App.
  */
-export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): string {
+export function buildChartSvg(
+  chart: SVGSVGElement,
+  legend: LegendEntry[],
+  headline: ChartHeadline | null,
+): string {
   const style = getComputedStyle(chart);
   const { width: chartWidth, height: chartHeight } = chart.getBoundingClientRect();
   const context = document.createElement("canvas").getContext("2d");
@@ -110,14 +149,14 @@ export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): stri
     context.font = `${FONT_SIZE}px ${style.fontFamily}`;
   }
 
-  const layout = layoutLegend(
-    legend.map(
-      ({ label }) => SYMBOL_SPACE + (context?.measureText(label).width ?? label.length * 8),
-    ),
-    chartWidth,
+  const legendWidths = legend.map(
+    ({ label }) => SYMBOL_SPACE + (context?.measureText(label).width ?? label.length * 8),
   );
+  // Am Handy kann ein Eintrag breiter sein als das Diagramm.
+  const contentWidth = Math.max(chartWidth, ...legendWidths);
+  const layout = layoutLegend(legendWidths, contentWidth);
   const legendHeight = layout.rows * ROW_HEIGHT;
-  const width = Math.ceil(chartWidth + 2 * PADDING);
+  const width = Math.ceil(contentWidth + 2 * PADDING);
   const height = Math.ceil(chartHeight + legendHeight + 2 * PADDING);
 
   const root = svgElement("svg", {
@@ -158,6 +197,9 @@ export function buildChartSvg(chart: SVGSVGElement, legend: LegendEntry[]): stri
   copy
     .querySelectorAll(".recharts-active-dot, .recharts-tooltip-cursor")
     .forEach((element) => element.remove());
+  if (headline) {
+    copy.append(...headlineText(chart, headline));
+  }
   root.append(copy);
 
   return resolveCssVariables(new XMLSerializer().serializeToString(root), (name) =>

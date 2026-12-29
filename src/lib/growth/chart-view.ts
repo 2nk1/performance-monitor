@@ -15,6 +15,15 @@ export function serializeChartView(view: ChartView): string | null {
   return view === "measurements" ? MEASUREMENTS_VALUE : null;
 }
 
+/**
+ * Beschriftung einer Zielgröße im Export. Der Wert steht dabei, weil in der Datei
+ * die Kacheln der App fehlen und die Linie außerhalb des Ausschnitts liegen kann.
+ */
+export function targetHeightLabel(label: string, height: number): string {
+  const value = height.toFixed(1).replace(".", ",");
+  return `Zielgröße ${label}: ${value} cm`;
+}
+
 export type AxisRange = { domain: [number, number]; ticks: number[] };
 
 /** Achse, die alle Werte mit Rand enthält und auf vollen Schritten beginnt und endet. */

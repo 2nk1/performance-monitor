@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { measurementAxes, parseChartView, serializeChartView } from "@/lib/growth/chart-view";
+import {
+  measurementAxes,
+  parseChartView,
+  serializeChartView,
+  targetHeightLabel,
+} from "@/lib/growth/chart-view";
 
 describe("Ausschnitt in der URL", () => {
   it("zeigt ohne oder mit unbekanntem Parameter alles", () => {
@@ -10,6 +15,12 @@ describe("Ausschnitt in der URL", () => {
 
   it("liest den Messzeitraum wieder ein", () => {
     expect(parseChartView(serializeChartView("measurements"))).toBe("measurements");
+  });
+});
+
+describe("targetHeightLabel", () => {
+  it("nennt den Wert der Zielgröße", () => {
+    expect(targetHeightLabel("Khamis-Roche", 182.94)).toBe("Zielgröße Khamis-Roche: 182,9 cm");
   });
 });
 
