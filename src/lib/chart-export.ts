@@ -26,11 +26,9 @@ export type ChartTable = {
     color: string;
     dash?: string;
     values: string[];
-    /** Erklärung zum hervorgehobenen Wert, nur als Tooltip in der App. */
-    hint?: string;
+    /** Index des hervorgehobenen Werts in `values`. */
+    strongValue?: number;
   }[];
-  /** Index des hervorgehobenen Werts in `values`. */
-  strongValue: number;
 };
 
 type ChartSvgParts = {
@@ -232,7 +230,7 @@ function tableElement(
         x: rightEdge(index + 1),
         y,
         "text-anchor": "end",
-        "font-weight": index === table.strongValue ? 600 : 400,
+        "font-weight": index === row.strongValue ? 600 : 400,
       }),
     );
   });

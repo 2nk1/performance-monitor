@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRange, summarizeTarget } from "@/lib/growth/target-summary";
+import { comparisonModels, formatRange, summarizeTarget } from "@/lib/growth/target-summary";
 import type { GrowthComparisonAthlete, GrowthMeasurement } from "@/lib/types";
 
 const measurement = (overrides: Partial<GrowthMeasurement> = {}): GrowthMeasurement => ({
@@ -39,8 +39,8 @@ describe("summarizeTarget", () => {
     const summary = summarizeTarget(athlete());
 
     expect(summary.isLate).toBe(false);
-    expect(summary.source).toBe("Khamis-Roche");
-    expect(formatRange(summary.targetCm)).toBe("177");
+    expect(summary.primary).toBe("khamis-roche");
+    expect(formatRange(summary.targets["khamis-roche"])).toBe("177");
     expect(formatRange(summary.reachedPercent, " %")).toBe("88 %");
   });
 
@@ -48,7 +48,7 @@ describe("summarizeTarget", () => {
     const summary = summarizeTarget(athlete({ maturity_delay_years: 1 }));
 
     expect(summary.isLate).toBe(true);
-    expect(formatRange(summary.targetCm)).toBe("177–181");
+    expect(formatRange(summary.targets["khamis-roche"])).toBe("177–181");
     expect(formatRange(summary.reachedPercent, " %")).toBe("85–88 %");
   });
 
@@ -56,14 +56,14 @@ describe("summarizeTarget", () => {
     const summary = summarizeTarget(athlete({ maturity_override: "late" }));
 
     expect(summary.isLate).toBe(true);
-    expect(formatRange(summary.targetCm)).toBe("177");
+    expect(formatRange(summary.targets["khamis-roche"])).toBe("177");
   });
 
   it("nimmt ohne Gewicht die Elterngröße", () => {
     const summary = summarizeTarget(athlete({ measurements: [measurement({ weight_kg: null })] }));
 
-    expect(summary.source).toBe("Elterngröße (Tanner)");
-    expect(summary.targetCm?.[0]).toBeCloseTo(183.5);
+    expect(summary.primary).toBe("mid-parent");
+    expect(summary.targets["mid-parent"]?.[0]).toBeCloseTo(183.5);
   });
 
   it("meldet nie mehr als 100 %", () => {
@@ -79,7 +79,41 @@ describe("summarizeTarget", () => {
       athlete({ measurements: [], mother_height_cm: null, father_height_cm: null }),
     );
 
-    expect(summary.targetCm).toBeNull();
+    expect(summary.primary).toBeNull();
+    expect(Object.values(summary.targets)).toEqual([null, null, null]);
     expect(formatRange(summary.reachedPercent, " %")).toBe("–");
+  });
+
+  it("nennt Mirwald/Sherar neben Khamis-Roche, ohne den Anteil zu ändern", () => {
+    const without = summarizeTarget(athlete());
+    const summary = summarizeTarget(
+      athlete({ measurements: [measurement({ sitting_height_cm: 80 })] }),
+    );
+
+    expect(without.targets["mirwald-sherar"]).toBeNull();
+    expect(summary.targets["mirwald-sherar"]).not.toBeNull();
+    expect(summary.primary).toBe("khamis-roche");
+    expect(summary.reachedPercent).toEqual(without.reachedPercent);
+  });
+
+  it("nimmt ohne Eltern Mirwald/Sherar für den Anteil", () => {
+    const summary = summarizeTarget(
+      athlete({ mother_height_cm: null, measurements: [measurement({ sitting_height_cm: 80 })] }),
+    );
+
+    expect(summary.primary).toBe("mirwald-sherar");
+    expect(summary.reachedPercent).not.toBeNull();
+  });
+});
+
+describe("comparisonModels", () => {
+  it("zeigt die Elterngröße nur, wenn sie einspringt", () => {
+    const complete = summarizeTarget(athlete());
+    const withoutWeight = summarizeTarget(
+      athlete({ measurements: [measurement({ weight_kg: null })] }),
+    );
+
+    expect(comparisonModels([complete])).toEqual(["khamis-roche", "mirwald-sherar"]);
+    expect(comparisonModels([complete, withoutWeight])).toContain("mid-parent");
   });
 });
