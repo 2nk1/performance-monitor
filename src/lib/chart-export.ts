@@ -14,11 +14,37 @@ export type LegendEntry = { id: string; label: string; color: string } & (
 /** Hervorgehobener Text oben links im Diagramm; dort ist bei Wachstumskurven Platz. */
 export type ChartHeadline = { title: string; detail: string; color: string };
 
+/** Tabelle unter dem Diagramm, die App und SVG-Export gemeinsam nutzen. */
+export type ChartTable = {
+  /** Überschriften, zuerst die Namensspalte. */
+  columns: string[];
+  rows: {
+    id: string;
+    name: string;
+    /** Kurzer Zusatz hinter dem Namen. */
+    tag?: string;
+    color: string;
+    dash?: string;
+    values: string[];
+    /** Erklärung zum hervorgehobenen Wert, nur als Tooltip in der App. */
+    hint?: string;
+  }[];
+  /** Index des hervorgehobenen Werts in `values`. */
+  strongValue: number;
+};
+
+type ChartSvgParts = {
+  legend: LegendEntry[];
+  headline?: ChartHeadline | null;
+  table?: ChartTable;
+};
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const PADDING = 20;
 const FONT_SIZE = 14;
 const ROW_HEIGHT = 24;
 const ITEM_GAP = 20;
+const TABLE_ROW_HEIGHT = 32;
 /** Breite von Symbol und Abstand vor dem Text. */
 const SYMBOL_SPACE = 30;
 
@@ -132,14 +158,95 @@ function headlineText(chart: SVGSVGElement, headline: ChartHeadline): SVGElement
   });
 }
 
+/** Spaltenbreiten: Zahlen so schmal wie möglich, der Rest gehört den Namen. */
+function tableWidths(table: ChartTable, measure: (text: string) => number): number[] {
+  return table.columns.map((column, index) => {
+    const cells = table.rows.map((row) =>
+      index === 0
+        ? SYMBOL_SPACE + measure(row.name) + (row.tag ? ITEM_GAP / 2 + measure(row.tag) : 0)
+        : ITEM_GAP + measure(row.values[index - 1]) * 1.1,
+    );
+    return Math.max(measure(column) + (index === 0 ? 0 : ITEM_GAP), ...cells);
+  });
+}
+
+function tableElement(
+  table: ChartTable,
+  widths: number[],
+  totalWidth: number,
+  measure: (text: string) => number,
+): SVGElement {
+  const group = svgElement("g", { "font-size": FONT_SIZE, fill: "var(--color-foreground)" });
+  const text = (content: string, attributes: Record<string, string | number>) => {
+    const element = svgElement("text", attributes);
+    element.textContent = content;
+    group.append(element);
+  };
+  // Zahlenspalten stehen rechtsbündig am rechten Rand.
+  const rightEdge = (index: number) =>
+    totalWidth - widths.slice(index + 1).reduce((sum, width) => sum + width, 0);
+  const baseline = (row: number) => (row + 0.5) * TABLE_ROW_HEIGHT + FONT_SIZE * 0.35;
+
+  table.columns.forEach((column, index) =>
+    text(column, {
+      x: index === 0 ? 0 : rightEdge(index),
+      y: baseline(0),
+      "fill-opacity": 0.6,
+      "text-anchor": index === 0 ? "start" : "end",
+    }),
+  );
+
+  table.rows.forEach((row, rowIndex) => {
+    const top = (rowIndex + 1) * TABLE_ROW_HEIGHT;
+    const y = baseline(rowIndex + 1);
+
+    group.append(
+      svgElement("line", {
+        x2: totalWidth,
+        y1: top,
+        y2: top,
+        stroke: "var(--color-card-border)",
+      }),
+      svgElement("line", {
+        x2: 22,
+        y1: top + TABLE_ROW_HEIGHT / 2,
+        y2: top + TABLE_ROW_HEIGHT / 2,
+        stroke: row.color,
+        "stroke-width": 2.5,
+        ...(row.dash ? { "stroke-dasharray": row.dash } : {}),
+      }),
+    );
+    text(row.name, { x: SYMBOL_SPACE, y });
+
+    if (row.tag) {
+      text(row.tag, {
+        x: SYMBOL_SPACE + measure(row.name) + ITEM_GAP / 2,
+        y,
+        "font-size": FONT_SIZE - 2,
+        "fill-opacity": 0.6,
+      });
+    }
+
+    row.values.forEach((value, index) =>
+      text(value, {
+        x: rightEdge(index + 1),
+        y,
+        "text-anchor": "end",
+        "font-weight": index === table.strongValue ? 600 : 400,
+      }),
+    );
+  });
+
+  return group;
+}
+
 /**
- * Baut aus dem angezeigten Diagramm eine eigenständige SVG-Datei: mit Legende
- * und weißem Hintergrund, und mit festen Farben statt der CSS-Variablen der App.
+ * Baut aus dem angezeigten Diagramm eine eigenständige SVG-Datei: mit Legende,
+ * Tabelle und weißem Hintergrund, und mit festen Farben statt der CSS-Variablen der App.
  */
 export function buildChartSvg(
   chart: SVGSVGElement,
-  legend: LegendEntry[],
-  headline: ChartHeadline | null,
+  { legend, headline, table }: ChartSvgParts,
 ): string {
   const style = getComputedStyle(chart);
   const { width: chartWidth, height: chartHeight } = chart.getBoundingClientRect();
@@ -149,15 +256,20 @@ export function buildChartSvg(
     context.font = `${FONT_SIZE}px ${style.fontFamily}`;
   }
 
-  const legendWidths = legend.map(
-    ({ label }) => SYMBOL_SPACE + (context?.measureText(label).width ?? label.length * 8),
+  const measure = (text: string) => context?.measureText(text).width ?? text.length * 8;
+  const legendWidths = legend.map(({ label }) => SYMBOL_SPACE + measure(label));
+  const columnWidths = table ? tableWidths(table, measure) : [];
+  // Am Handy können Legende oder Tabelle breiter sein als das Diagramm.
+  const contentWidth = Math.max(
+    chartWidth,
+    ...legendWidths,
+    columnWidths.reduce((sum, width) => sum + width, 0),
   );
-  // Am Handy kann ein Eintrag breiter sein als das Diagramm.
-  const contentWidth = Math.max(chartWidth, ...legendWidths);
   const layout = layoutLegend(legendWidths, contentWidth);
   const legendHeight = layout.rows * ROW_HEIGHT;
   const width = Math.ceil(contentWidth + 2 * PADDING);
-  const height = Math.ceil(chartHeight + legendHeight + 2 * PADDING);
+  const tableHeight = table ? (table.rows.length + 1) * TABLE_ROW_HEIGHT : 0;
+  const height = Math.ceil(chartHeight + legendHeight + tableHeight + 2 * PADDING);
 
   const root = svgElement("svg", {
     width,
@@ -201,6 +313,15 @@ export function buildChartSvg(
     copy.append(...headlineText(chart, headline));
   }
   root.append(copy);
+
+  if (table) {
+    const element = tableElement(table, columnWidths, contentWidth, measure);
+    element.setAttribute(
+      "transform",
+      `translate(${PADDING} ${PADDING + legendHeight + chartHeight})`,
+    );
+    root.append(element);
+  }
 
   return resolveCssVariables(new XMLSerializer().serializeToString(root), (name) =>
     exportColor(name, (variable) => style.getPropertyValue(variable)),

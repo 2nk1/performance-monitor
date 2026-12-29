@@ -17,6 +17,7 @@ import type {
   PredictionModelId,
   TrajectoryModel,
 } from "@/lib/growth/analysis";
+import { SvgExportButton } from "@/components/svg-export-button";
 import { buildChartSvg, downloadSvg, type LegendEntry } from "@/lib/chart-export";
 import {
   measurementAxes,
@@ -344,17 +345,16 @@ export function GrowthChart({
     if (chart) {
       // Ohne Namen der Person: Die Datei wird leicht weitergegeben.
       downloadSvg(
-        buildChartSvg(
-          chart,
-          exportLegend,
-          mainTarget
+        buildChartSvg(chart, {
+          legend: exportLegend,
+          headline: mainTarget
             ? {
                 title: `Zielgröße ${formatCm(mainTarget.value)}`,
                 detail: `${mainTarget.label}${mainTarget.range ? ` ± ${formatCm(mainTarget.range)}` : ""}`,
                 color: predictionColors[mainTarget.id],
               }
             : null,
-        ),
+        }),
         `wachstumskurve-${serializeChartView(view) ?? "gesamt"}.svg`,
       );
     }
@@ -375,15 +375,7 @@ export function GrowthChart({
             Messzeitraum
           </ViewButton>
         </div>
-        <button
-          type="button"
-          onClick={exportSvg}
-          title="Aktuelle Ansicht als SVG-Datei herunterladen"
-          aria-label="Wachstumskurve als SVG herunterladen"
-          className="min-h-10 rounded-lg border border-card-border px-3 text-sm font-medium hover:bg-sage/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          SVG
-        </button>
+        <SvgExportButton onClick={exportSvg} description="Wachstumskurve als SVG herunterladen" />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-foreground/70">

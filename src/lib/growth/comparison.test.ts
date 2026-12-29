@@ -6,20 +6,37 @@ import {
   parseSelectedIds,
   seriesKey,
 } from "@/lib/growth/comparison";
-import type { GrowthComparisonAthlete } from "@/lib/types";
+import type { GrowthComparisonAthlete, GrowthMeasurement } from "@/lib/types";
+
+const measurement = (measured_at: string, height_cm: number): GrowthMeasurement => ({
+  id: measured_at,
+  participant_id: "a1",
+  measured_at,
+  height_cm,
+  weight_kg: null,
+  sitting_height_cm: null,
+  arm_span_cm: null,
+  notes: null,
+  created_at: measured_at,
+});
 
 function athlete(overrides: Partial<GrowthComparisonAthlete>): GrowthComparisonAthlete {
   return {
     id: "a1",
+    participant_id: "a1",
     name: "A",
     birth_year: 2014,
     participant_type: "athlete",
     sex: "male",
     birth_date: "2014-01-01",
-    measurements: [
-      { measured_at: "2024-01-01", height_cm: 140 },
-      { measured_at: "2025-01-01", height_cm: 146 },
-    ],
+    mother_height_cm: null,
+    father_height_cm: null,
+    maturity_override: null,
+    maturity_delay_years: null,
+    created_at: "2024-01-01",
+    updated_at: "2024-01-01",
+    measurements: [measurement("2024-01-01", 140), measurement("2025-01-01", 146)],
+    reachTests: [],
     ...overrides,
   };
 }
@@ -31,7 +48,7 @@ describe("buildGrowthComparisonData", () => {
       athlete({
         id: "a2",
         birth_date: "2013-07-01",
-        measurements: [{ measured_at: "2024-07-01", height_cm: 150 }],
+        measurements: [measurement("2024-07-01", 150)],
       }),
     ]);
 

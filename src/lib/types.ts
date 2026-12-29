@@ -21,13 +21,15 @@ export type ComparisonTest = Omit<PerformanceTest, "participant_id" | "notes" | 
   participant: Pick<Participant, "id" | "name" | "birth_year" | "participant_type" | "active">;
 };
 
-/** Person mit Wachstumsprofil und Größenmessungen für die Kurven-Überlagerung. */
+/** Person mit Wachstumsprofil und Messungen für den Wachstumsvergleich. */
 export type GrowthComparisonAthlete = Pick<
   Participant,
   "id" | "name" | "birth_year" | "participant_type"
 > &
-  Pick<GrowthProfile, "sex" | "birth_date"> & {
-    measurements: Pick<GrowthMeasurement, "measured_at" | "height_cm">[];
+  GrowthProfile & {
+    measurements: GrowthMeasurement[];
+    /** Reichhöhen, aus denen bei zu wenigen Größenmessungen der Schub bestimmt wird. */
+    reachTests: Pick<PerformanceTest, "test_date" | "reach_height_cm">[];
   };
 
 /** Eine Größenmessung, wie sie die Leistungsentwicklung zur Altersklassen-Zuordnung braucht. */

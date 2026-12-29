@@ -35,6 +35,8 @@ export function DeletePerformanceTestPage() {
         queryKey: queryKeys.performanceTestsByParticipant(id ?? ""),
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.comparison });
+      // Reichhöhen bestimmen bei wenigen Größenmessungen den Entwicklungstyp mit.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.growthComparison });
       await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       if (id) {
         navigate(`/athletes/${id}`);
