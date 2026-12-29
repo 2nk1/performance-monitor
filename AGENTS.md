@@ -19,6 +19,7 @@ Scouting-Tool für die Entwicklung von Spielern: Leistungstests, Vergleiche und 
   - KiGGS-Perzentilen (`percentiles.ts`, Daten in `reference/kiggs-height.ts`)
   - Khamis-Roche
   - Mirwald/Sherar
+  - Bayes-SITAR (`bayes-sitar.ts`, Kurve abgeleitet aus KiGGS mit `scripts/fit-bayes-sitar.py`)
   - Wachstumsrate und PHV
   - Verläufe
 - `supabase/migrations/`: SQL-Migrationen, benannt als `YYYYMMDDHHMMSS_beschreibung.sql`

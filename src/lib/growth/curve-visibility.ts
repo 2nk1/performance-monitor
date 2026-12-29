@@ -5,7 +5,7 @@ import type { PredictionModelId } from "@/lib/growth/analysis";
  * jeder gehören Zielmarke, Fehlerbereich und Verlauf. Die Khamis-Roche-Variante
  * mit Entwicklungsalter folgt der Khamis-Roche-Kachel.
  */
-export const CURVE_KEYS = ["khamis-roche", "mid-parent", "mirwald-sherar"] as const;
+export const CURVE_KEYS = ["khamis-roche", "mid-parent", "mirwald-sherar", "bayes-sitar"] as const;
 
 export type CurveKey = (typeof CURVE_KEYS)[number];
 

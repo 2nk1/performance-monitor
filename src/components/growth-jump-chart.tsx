@@ -9,6 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import type { JumpPoint } from "@/lib/growth/jump";
+import type { SpurtSummary } from "@/lib/growth/maturity-summary";
 import { getSeriesColor } from "@/lib/series-colors";
 
 const LINE_COLOR = getSeriesColor(0);
@@ -21,14 +22,14 @@ type GrowthJumpChartProps = {
   points: JumpPoint[];
   /** Beobachteter Gipfel der Wachstumsgeschwindigkeit. */
   peakAge: number | null;
-  /** Geschätzter Gipfel (Moore), nur wenn kein beobachteter vorliegt. */
-  estimatedPeakAge: number | null;
+  /** Geschätzter Gipfel, nur wenn kein beobachteter vorliegt. */
+  estimate: SpurtSummary | null;
 };
 
 const formatNumber = (value: number) => value.toFixed(1).replace(".", ",");
 
-export function GrowthJumpChart({ points, peakAge, estimatedPeakAge }: GrowthJumpChartProps) {
-  const markerAge = peakAge ?? estimatedPeakAge;
+export function GrowthJumpChart({ points, peakAge, estimate }: GrowthJumpChartProps) {
+  const markerAge = peakAge ?? estimate?.age ?? null;
   const observed = peakAge !== null;
 
   const ages = points.map((point) => point.age);
@@ -61,7 +62,9 @@ export function GrowthJumpChart({ points, peakAge, estimatedPeakAge }: GrowthJum
                   strokeDasharray={observed ? undefined : "3 3"}
                 />
               </svg>
-              {observed ? "Wachstumsgipfel" : "Gipfel geschätzt (Moore)"}
+              {observed
+                ? "Wachstumsgipfel"
+                : `Gipfel geschätzt (${estimate?.source === "moore" ? "Moore" : "Bayes-SITAR"})`}
             </span>
             <span className="flex items-center gap-2">
               <span

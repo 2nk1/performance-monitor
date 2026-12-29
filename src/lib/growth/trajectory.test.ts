@@ -224,6 +224,9 @@ describe("selectPrimaryPrediction", () => {
         prediction("mirwald-sherar", 180),
       ]),
     ).toBe("mirwald-sherar");
+    expect(
+      selectPrimaryPrediction([prediction("khamis-roche", 185), prediction("bayes-sitar", 176)]),
+    ).toBe("bayes-sitar");
     expect(selectPrimaryPrediction([prediction("khamis-roche", null)])).toBeNull();
   });
 });
@@ -264,8 +267,8 @@ describe("primary prediction and trajectories in the analysis", () => {
       measurement({ measured_at: "2026-01-01", height_cm: 160, weight_kg: null }),
     ]);
 
-    expect(withWeight.primaryPredictionId).toBe("khamis-roche");
-    expect(withoutWeight.primaryPredictionId).toBe("mid-parent");
+    expect(selectPrimaryPrediction(withWeight.predictions)).toBe("khamis-roche");
+    expect(selectPrimaryPrediction(withoutWeight.predictions)).toBe("mid-parent");
   });
 
   it("picks Mirwald/Sherar without parent heights", () => {
@@ -281,7 +284,7 @@ describe("primary prediction and trajectories in the analysis", () => {
       ],
     );
 
-    expect(analysis.primaryPredictionId).toBe("mirwald-sherar");
+    expect(selectPrimaryPrediction(analysis.predictions)).toBe("mirwald-sherar");
   });
 
   it("shows no Sherar band while the spurt is only presumed or estimated", () => {

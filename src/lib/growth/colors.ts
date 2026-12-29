@@ -8,6 +8,7 @@ export const predictionColors: Record<PredictionModelId, string> = {
   "khamis-roche-adjusted": getSeriesColor(3),
   "mid-parent": getSeriesColor(2),
   "mirwald-sherar": getSeriesColor(4),
+  "bayes-sitar": getSeriesColor(5),
 };
 
 /**

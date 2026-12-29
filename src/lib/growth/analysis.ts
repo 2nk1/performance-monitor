@@ -100,7 +100,7 @@ export type GrowthPoint = GrowthMeasurement & {
 };
 
 export type PredictionModelId =
-  "khamis-roche" | "khamis-roche-adjusted" | "mid-parent" | "mirwald-sherar";
+  "khamis-roche" | "khamis-roche-adjusted" | "mid-parent" | "mirwald-sherar" | "bayes-sitar";
 
 export type Prediction = {
   id: PredictionModelId;
@@ -155,8 +155,6 @@ export type GrowthAnalysis = {
     { kind: "height" } | { kind: "reach"; scale: number; scaleSource: "measured" | "default" };
   /** Moore-Schätzung für das Alter beim Wachstumsschub, nur als Zahl und ohne Einstufung. */
   phvEstimate: { age: number; equation: string } | null;
-  /** Modell, das die Kaskade als verlässlichste Zielgröße auswählt. */
-  primaryPredictionId: PredictionModelId | null;
   /** Verlauf je Entwicklungstyp zur Zielgröße von Khamis-Roche bzw. Elterngröße. */
   modelTrajectories: Partial<Record<TrajectoryModel, GrowthTrajectories>>;
   /** Kurzer Grund je Modell mit Zielgröße, aber ohne Verlauf. */
@@ -167,11 +165,13 @@ export type GrowthAnalysis = {
 
 /**
  * Reihenfolge der Zielgrößen-Modelle von der verlässlichsten zur gröbsten
- * Quelle: Khamis-Roche (Alter ab 4, Größe, Gewicht, beide Eltern), dann die
- * Elterngröße nach Tanner (auch ohne Gewicht oder unter 4 Jahren), dann
- * Mirwald/Sherar (ohne Elterndaten). Die erste berechenbare Quelle gewinnt.
+ * Quelle: Bayes-SITAR (gesamter Verlauf, ab drei Messungen), dann Khamis-Roche
+ * (Alter ab 4, Größe, Gewicht, beide Eltern), dann die Elterngröße nach Tanner
+ * (auch ohne Gewicht oder unter 4 Jahren), dann Mirwald/Sherar (ohne
+ * Elterndaten). Die erste berechenbare Quelle gewinnt.
  */
 const PRIMARY_PREDICTION_ORDER: PredictionModelId[] = [
+  "bayes-sitar",
   "khamis-roche",
   "mid-parent",
   "mirwald-sherar",
@@ -475,7 +475,6 @@ export function buildGrowthAnalysis(
       ? { age: maturity.ageAtPhv, equation: maturity.equation }
       : null;
 
-  const primaryPredictionId = selectPrimaryPrediction(predictions);
   // Zeigen die Messungen keinen Schub, darf er rechnerisch nicht schon vorbei sein.
   const spurtUnconfirmed =
     peak.status !== "confirmed" &&
@@ -560,7 +559,6 @@ export function buildGrowthAnalysis(
     timing,
     velocitySource,
     phvEstimate,
-    primaryPredictionId,
     modelTrajectories,
     curveNotes,
     mirwaldCurve,
